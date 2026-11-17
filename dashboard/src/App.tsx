@@ -34,7 +34,7 @@ function loadPrefs(): Partial<Filters> {
 function useData<T>(key: string | null, fn: () => Promise<T>, pollMs: number | null, onAuth: () => void) {
   // Results are stored with the key they belong to, so a filter change shows the skeleton
   // (no stale data from another page) while a poll of the same key keeps the old data.
-  const [state, setState] = useState<{ key: string; data: T | null; error: string | null }>({ key: "", data: null, error: null });
+  const [state, setState] = useState<{ key: string; data: T | null; error: string | null; at: number }>({ key: "", data: null, error: null, at: 0 });
   const fnRef = useRef(fn);
   useLayoutEffect(() => {
     fnRef.current = fn;
@@ -45,10 +45,10 @@ function useData<T>(key: string | null, fn: () => Promise<T>, pollMs: number | n
     const my = ++seq.current;
     try {
       const d = await fnRef.current();
-      if (my === seq.current) setState({ key, data: d, error: null });
+      if (my === seq.current) setState({ key, data: d, error: null, at: Date.now() });
     } catch (e) {
       if (e instanceof AuthError) onAuth();
-      else if (my === seq.current) setState((s) => ({ key, data: s.key === key ? s.data : null, error: (e as Error).message }));
+      else if (my === seq.current) setState((s) => ({ key, data: s.key === key ? s.data : null, error: (e as Error).message, at: s.key === key ? s.at : 0 }));
     }
   }, [key, onAuth]);
   useEffect(() => {
@@ -60,7 +60,7 @@ function useData<T>(key: string | null, fn: () => Promise<T>, pollMs: number | n
     return () => clearInterval(t);
   }, [pollMs, key, load]);
   const current = state.key === key;
-  return { data: current ? state.data : null, error: current ? state.error : null, reload: load };
+  return { data: current ? state.data : null, error: current ? state.error : null, reload: load, updatedAt: current ? state.at : 0 };
 }
 
 export function App() {
@@ -73,7 +73,19 @@ export function App() {
   const [device, setDevice] = useState<Device>(prefs.device ?? "mobile");
   const [preset, setPreset] = useState<RangePreset>(prefs.preset ?? "30d");
   const [source, setSource] = useState("");
-  const [auto, setAuto] = useState(false);
+  const [auto, setAutoState] = useState(() => {
+    try {
+      return localStorage.getItem("hm_live") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const setAuto = (v: boolean) => {
+    setAutoState(v);
+    try {
+      localStorage.setItem("hm_live", v ? "1" : "0");
+    } catch {}
+  };
   const [layers, setLayers] = useState<Layers>({ clicks: true, frustration: false, scroll: false });
   const [highlight, setHighlight] = useState<string | null>(null);
   const [capture, setCapture] = useState<CaptureJob | null>(null);
@@ -216,10 +228,11 @@ export function App() {
               <span className="glass inline-flex shrink-0 items-center rounded-full px-3 py-1.5">
                 <Toggle checked={auto} onChange={setAuto}>
                   <span className="flex items-center gap-1.5">
-                    {auto && <span className="pulse-dot size-1.5 rounded-full bg-good" aria-hidden />}
+                    {auto && <span className={`pulse-dot size-1.5 rounded-full ${heat.error || stats.error ? "bg-rage" : "bg-good"}`} aria-hidden />}
                     Live
                   </span>
                 </Toggle>
+                {auto && <LiveStatus updatedAt={Math.min(heat.updatedAt || Infinity, stats.updatedAt || Infinity)} error={heat.error || stats.error} />}
               </span>
             </div>
           )}
@@ -329,6 +342,23 @@ export function App() {
         )}
       </main>
     </div>
+  );
+}
+
+/** "updated 3s ago" next to the Live toggle, so it's obvious the data is refreshing (or that it stopped). */
+function LiveStatus({ updatedAt, error }: { updatedAt: number; error: string | null }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  if (error) return <span className="ml-2 font-mono text-[11px] text-rage" title={error}>Live paused: can't reach server</span>;
+  if (!Number.isFinite(updatedAt) || !updatedAt) return <span className="ml-2 font-mono text-[11px] text-ink-3">connecting…</span>;
+  const secs = Math.max(0, Math.round((now - updatedAt) / 1000));
+  return (
+    <span className={`tabular ml-2 font-mono text-[11px] ${secs > 20 ? "text-rage" : "text-ink-3"}`} data-testid="live-status">
+      updated {secs}s ago
+    </span>
   );
 }
 
