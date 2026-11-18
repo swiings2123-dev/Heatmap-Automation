@@ -3,8 +3,19 @@ import { Button, Card } from "./ui";
 
 const KEY = "hm_endpoint";
 
+/** Free ngrok domains answer browser requests without a special header with a warning page. */
+const isNgrokFree = (endpoint: string) => /\.ngrok-free\.(app|dev)$/i.test(endpoint.replace(/^https?:\/\//, "").replace(/[/:].*$/, ""));
+
 export function snippetFor(endpoint: string) {
-  return `<script src="${endpoint.replace(/\/+$/, "")}/tracker.js" async></script>`;
+  const base = endpoint.replace(/\/+$/, "");
+  if (!isNgrokFree(base)) return `<script src="${base}/tracker.js" async></script>`;
+  // A plain <script src> to a free ngrok URL gets ngrok's HTML warning page instead of the
+  // tracker for every visitor who never opened the link, so the tracker never runs. This loader
+  // fetches it with the skip header (allowed via CORS) and runs it. Product pages only.
+  return `<script>
+(function(){if(location.pathname.indexOf("/products/")<0)return;var e="${base}";window.HEATMAP_ENDPOINT=e;
+fetch(e+"/tracker.js",{headers:{"ngrok-skip-browser-warning":"1"}}).then(function(r){return r.ok?r.text():""}).then(function(t){if(!t||t.charAt(0)==="<")return;var s=document.createElement("script");s.text=t;document.head.appendChild(s)}).catch(function(){})})();
+</script>`;
 }
 
 export function SnippetBox({ endpoint }: { endpoint: string }) {

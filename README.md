@@ -153,6 +153,7 @@ No input values, no text from form fields, no query strings, referrer stored as 
 |---|---|
 | One phone/browser never shows up | Open `<collector-url>/check` on that phone. It says whether Do-Not-Track, Global Privacy Control (Brave, DuckDuckGo) or an ad-blocker/private DNS is stopping the tracker. |
 | No `collect` requests on the real store | Check the Network tab: `tracker.js` blocked → allow local network access (step 4) or use the Preview tab, not the theme editor. Is it a `/products/…` page? |
+| Only your own phone gets tracked through a free **ngrok** URL | ngrok-free answers a plain `<script src>` with its HTML warning page for every visitor who never opened the link, so the tracker never runs. Use the loader snippet from the dashboard's **Snippet** tab (it fetches the tracker with the `ngrok-skip-browser-warning` header), or a tunnel/host without an interstitial. |
 | `ERR_CONNECTION_REFUSED` / blocked to localhost | Server not running, or Chrome's local network permission was denied (site settings → Local network access). Other browsers (Safari/Firefox) may block https→localhost: test in Chrome. |
 | Clicks appear but no heatmap | No screenshot for that device yet → **Capture screenshot**. |
 | Low "pinned to element" % | The theme changed since the screenshot → **Re-capture** (or `npm run capture:all`). |
