@@ -2,7 +2,7 @@
 // aggregation) talks only to `Storage`, so SQLite can be swapped for
 // Postgres/Supabase by writing one new class that implements it.
 
-import type { Device, PageInfo, StatsResponse, WireBatch } from "../../../shared/types";
+import type { ActivityItem, Device, PageInfo, StatsResponse, WireBatch } from "../../../shared/types";
 
 export interface EventFilter {
   store: string;
@@ -84,6 +84,8 @@ export interface Storage {
   queryStats(filter: EventFilter, opts: StatsOptions): Promise<StatsResponse>;
   /** Selectors clicked recently on a page+device (what the layout probe must measure). */
   recentSelectors(store: string, handle: string, device: Device, since: number, limit: number): Promise<string[]>;
+  /** Pages+devices that got clicks since `since`, most recent first (live activity feed). */
+  recentActivity(since: number, limit: number): Promise<ActivityItem[]>;
   /** Id of the newest CLICK event for a page+device (0 if none). A cheap "anything new?" check for live dashboards. */
   latestEventId(store: string, handle: string, device: Device): Promise<number>;
   /** Devices that have any events for a page. */

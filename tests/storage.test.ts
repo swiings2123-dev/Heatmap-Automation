@@ -92,6 +92,15 @@ describe("SqliteStorage", () => {
     expect(ist.perDay.find((d) => d.clicks)?.day).toBe("2026-03-11");
   });
 
+  it("lists recent click activity per page+device, newest first", async () => {
+    await db.insertEvents(batch([click()], { page: "old" }), now);
+    await db.insertEvents(batch([click(), click()], { page: "hot" }), now);
+    const act = await db.recentActivity(now - 3_600_000, 5);
+    expect(act.map((a) => a.handle).sort()).toEqual(["hot", "old"]);
+    expect(act.find((a) => a.handle === "hot")).toMatchObject({ store: "shop.test", device: "mobile", clicks: 2 });
+    expect(await db.recentActivity(Date.now() + 3_600_000, 5)).toEqual([]);
+  });
+
   it("reports the newest click id per page+device for live polling", async () => {
     expect(await db.latestEventId("shop.test", "tee", "mobile")).toBe(0);
     await db.insertEvents(batch([click()]), now);

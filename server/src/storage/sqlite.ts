@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import type { Device, ElementStat, PageInfo, StatsResponse, WireBatch } from "../../../shared/types";
+import type { ActivityItem, Device, ElementStat, PageInfo, StatsResponse, WireBatch } from "../../../shared/types";
 import type {
   AnchoredBin,
   ClickKind,
@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS events_page_device_ts ON events (store, handle, device, ts);
 CREATE INDEX IF NOT EXISTS events_session ON events (session_id);
+CREATE INDEX IF NOT EXISTS events_ts ON events (ts);
 CREATE TABLE IF NOT EXISTS screenshots (
   id          INTEGER PRIMARY KEY,
   store       TEXT NOT NULL,
@@ -411,6 +412,15 @@ export class SqliteStorage implements Storage {
   async getScreenshot(id: number): Promise<ScreenshotRow | null> {
     const r = this.db.prepare(`SELECT * FROM screenshots WHERE id = ?`).get(id) as ScreenshotDbRow | undefined;
     return r ? toShot(r) : null;
+  }
+
+  async recentActivity(since: number, limit: number): Promise<ActivityItem[]> {
+    return this.db
+      .prepare(
+        `SELECT store, handle, device, COUNT(*) AS clicks, MAX(ts) AS lastTs FROM events
+         WHERE ts > ? AND type = 'click' GROUP BY store, handle, device ORDER BY lastTs DESC LIMIT ?`,
+      )
+      .all(since, limit) as ActivityItem[];
   }
 
   async latestEventId(store: string, handle: string, device: Device): Promise<number> {

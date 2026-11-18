@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { Device, HeatmapResponse, PageInfo, StatsResponse } from "../../shared/types";
+import type { ActivityItem, Device, HeatmapResponse, PageInfo, StatsResponse } from "../../shared/types";
 import { Heatmap, type Layers } from "./components/Heatmap";
 import { ClicksChart, Frustration, ScrollFunnel, StatTiles, TopElements } from "./components/Panels";
 import { SnippetBox, SnippetTab } from "./components/Snippet";
@@ -75,9 +75,10 @@ export function App() {
   const [source, setSource] = useState("");
   const [auto, setAutoState] = useState(() => {
     try {
-      return localStorage.getItem("hm_live") === "1";
+      // On by default (also on a fresh device); off only if the viewer switched it off.
+      return localStorage.getItem("hm_live") !== "0";
     } catch {
-      return false;
+      return true;
     }
   });
   const setAuto = (v: boolean) => {
@@ -96,7 +97,19 @@ export function App() {
   useEffect(() => {
     api<AppConfig>("/api/config").then(setConfig, () => setConfig({ publicUrl: location.origin, production: false, authRequired: false, demo: false }));
   }, []);
-  const pages = useData<PageInfo[]>("pages", () => api<PageInfo[]>("/api/pages"), auto ? 15_000 : null, onAuth);
+  const pages = useData<PageInfo[]>("pages", () => api<PageInfo[]>("/api/pages"), auto ? 10_000 : null, onAuth);
+  // Where clicks are landing right now, so a viewer can jump to the page being tested/used.
+  const activity = useData<ActivityItem[]>(auto && tab === "heatmap" ? "activity" : null, () => api<ActivityItem[]>("/api/activity"), auto ? 3000 : null, onAuth);
+  const reloadPages = pages.reload;
+  const jumpTo = useCallback(
+    (a: ActivityItem) => {
+      setStore(a.store);
+      setPage(a.handle);
+      setDevice(a.device);
+      void reloadPages(); // a brand-new page may not be in the list yet
+    },
+    [reloadPages],
+  );
   const stores = [...new Set((pages.data ?? []).map((p) => p.store))];
   // The saved preference wins when it still exists; otherwise fall back to the most recent page.
   const store = stores.includes(storePref) ? storePref : (stores[0] ?? "");
@@ -256,6 +269,9 @@ export function App() {
               </span>
             </div>
           )}
+          {tab === "heatmap" && auto && (activity.data?.length ?? 0) > 0 && (
+            <ActivityBar items={activity.data!} current={{ store, page, device }} multiStore={stores.length > 1} onPick={jumpTo} />
+          )}
         </div>
       </header>
 
@@ -361,6 +377,59 @@ export function App() {
           </div>
         )}
       </main>
+    </div>
+  );
+}
+
+const ago = (ms: number) => (ms < 60_000 ? `${Math.max(0, Math.round(ms / 1000))}s ago` : `${Math.round(ms / 60_000)}m ago`);
+const DEVICE_LABEL: Record<Device, string> = { mobile: "Mobile", tablet: "Tablet", desktop: "Desktop" };
+
+/** Live activity: pages+devices that got clicks in the last 10 minutes. Tap one to open it. */
+function ActivityBar({
+  items,
+  current,
+  multiStore,
+  onPick,
+}: {
+  items: ActivityItem[];
+  current: { store: string; page: string; device: Device };
+  multiStore: boolean;
+  onPick: (a: ActivityItem) => void;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <div className="-mx-4 flex items-center gap-2 overflow-x-auto border-t border-line px-4 py-2" data-testid="activity-bar">
+      <span className="flex shrink-0 items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-[0.14em] text-ink-3">
+        <span className="pulse-dot size-1.5 rounded-full bg-rage" aria-hidden />
+        Live activity
+      </span>
+      {items.map((a) => {
+        const active = a.store === current.store && a.handle === current.page && a.device === current.device;
+        const fresh = now - a.lastTs < 15_000;
+        return (
+          <button
+            key={`${a.store}|${a.handle}|${a.device}`}
+            type="button"
+            onClick={() => onPick(a)}
+            title={active ? "You're viewing this page" : "Open this page"}
+            className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition ${
+              active ? "border-transparent bg-hot font-semibold text-[#1a0a02]" : "border-line bg-panel text-ink-2 hover:border-accent hover:text-ink"
+            }`}
+          >
+            {fresh && !active && <span className="size-1.5 rounded-full bg-good" aria-hidden />}
+            <span className="max-w-48 truncate">{a.handle}</span>
+            <span className={active ? "opacity-70" : "text-ink-3"}>
+              · {DEVICE_LABEL[a.device]}
+              {multiStore ? ` · ${a.store.replace(/^www\./, "")}` : ""} · {a.clicks} clicks · {ago(now - a.lastTs)}
+            </span>
+            {active && <span className="font-mono text-[10px] uppercase tracking-wider">watching</span>}
+          </button>
+        );
+      })}
     </div>
   );
 }

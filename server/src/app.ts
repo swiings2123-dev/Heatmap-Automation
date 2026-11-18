@@ -173,6 +173,12 @@ export async function buildApp({ cfg, storage, runner, logger }: AppDeps) {
 
     api.get("/api/stores", async () => storage.listStores());
 
+    // Where clicks are landing right now (any store/page/device), so a live viewer can jump there.
+    api.get("/api/activity", async (_req, reply) => {
+      reply.header("Cache-Control", "no-store");
+      return storage.recentActivity(Date.now() - 10 * 60_000, 6);
+    });
+
     // Tiny "anything new?" probe: the live dashboard polls this often and only refetches
     // the (much larger) heatmap + stats when the id changes.
     api.get("/api/latest", async (req, reply) => {

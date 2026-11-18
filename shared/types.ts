@@ -94,6 +94,15 @@ export interface LayoutFile {
 // ---------------------------------------------------------------------------
 // API responses
 // ---------------------------------------------------------------------------
+/** Recent clicks on one page+device, for the dashboard's "Live activity" bar. */
+export interface ActivityItem {
+  store: string;
+  handle: string;
+  device: Device;
+  clicks: number;
+  lastTs: number;
+}
+
 export interface PageInfo {
   store: string;
   handle: string;
