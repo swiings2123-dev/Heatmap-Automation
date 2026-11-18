@@ -26,19 +26,41 @@ const BOT_UA = /bot|crawl|spider|slurp|headless|lighthouse|pagespeed|pingdom|gtm
     const script = d.currentScript as HTMLScriptElement | null;
     const ds: DOMStringMap = (script && script.dataset) || {};
 
+    // ?hm_debug=1 on a product page shows a small status badge (why it is / isn't tracking).
+    const debug = location.search.indexOf("hm_debug=1") >= 0;
+    let badgeEl: HTMLElement | null = null;
+    const badge = (text: string, ok: boolean) => {
+      if (!debug) return;
+      const show = () => {
+        if (!badgeEl) {
+          badgeEl = d.createElement("div");
+          badgeEl.style.cssText =
+            "position:fixed;left:8px;bottom:8px;z-index:2147483647;max-width:92vw;padding:8px 10px;border-radius:10px;font:12px/1.4 system-ui,sans-serif;color:#fff;box-shadow:0 4px 16px rgba(0,0,0,.35)";
+          d.body.appendChild(badgeEl);
+        }
+        badgeEl.style.background = ok ? "#1f7a1f" : "#b3261e";
+        badgeEl.textContent = "Heatmap: " + text;
+      };
+      if (d.body) show();
+      else d.addEventListener("DOMContentLoaded", show);
+    };
+
     // Privacy + bots
-    if (
-      w.HEATMAP_OPTOUT ||
-      nav.doNotTrack === "1" ||
-      (w as unknown as { doNotTrack?: string }).doNotTrack === "1" ||
-      nav.globalPrivacyControl === true ||
-      nav.webdriver ||
-      BOT_UA.test(nav.userAgent)
-    )
-      return;
+    const skip = w.HEATMAP_OPTOUT
+      ? "opted out (HEATMAP_OPTOUT)"
+      : nav.doNotTrack === "1" || (w as unknown as { doNotTrack?: string }).doNotTrack === "1"
+        ? "NOT tracking - Do Not Track is ON in this browser"
+        : nav.globalPrivacyControl === true
+          ? "NOT tracking - Global Privacy Control is ON (Firefox private, Brave, Samsung secret mode...)"
+          : nav.webdriver
+            ? "NOT tracking - automated browser"
+            : BOT_UA.test(nav.userAgent)
+              ? "NOT tracking - bot user agent"
+              : "";
+    if (skip) return badge(skip, false);
 
     const match = location.pathname.match(/\/products\/([^/?#]+)/);
-    if (!match && ds.allPages !== "true") return;
+    if (!match && ds.allPages !== "true") return badge("NOT tracking - not a /products/ page", false);
     const page = match ? decodeURIComponent(match[1]!).toLowerCase() : location.pathname.replace(/\/+$/, "") || "/";
 
     let endpoint = w.HEATMAP_ENDPOINT || ds.endpoint || "";
@@ -111,7 +133,20 @@ const BOT_UA = /bot|crawl|spider|slurp|headless|lighthouse|pagespeed|pingdom|gtm
 
     // --- batching ---
     const url = endpoint + "/api/collect";
+    let sent = 0;
+    const status = (res: string) =>
+      badge("tracking " + page + " (" + deviceOf() + ") - sent " + sent + ", server: " + res, res === "204" || res === "...");
     const send = (body: string) => {
+      if (debug) {
+        sent++;
+        status("...");
+        // Debug mode uses fetch so the server's answer is visible (204 ok, 403 origin not allowed, 429 rate limited).
+        fetch(url, { method: "POST", body, keepalive: true, credentials: "omit", headers: { "Content-Type": "text/plain" } }).then(
+          (x) => status(String(x.status)),
+          (e) => status("network error " + e),
+        );
+        return;
+      }
       if (nav.sendBeacon && nav.sendBeacon(url, new Blob([body], { type: "text/plain" }))) return;
       fetch(url, { method: "POST", body, keepalive: true, credentials: "omit", headers: { "Content-Type": "text/plain" } }).catch(
         () => {},
@@ -146,6 +181,7 @@ const BOT_UA = /bot|crawl|spider|slurp|headless|lighthouse|pagespeed|pingdom|gtm
       } catch {}
     };
     w.__hm = { flush };
+    badge("tracking " + page + " (" + deviceOf() + ") - waiting for first send", true);
 
     // --- dead-click watching: observe DOM only while a check is pending ---
     // Counted as "something happened": nodes added/removed anywhere (drawer, modal, toast),

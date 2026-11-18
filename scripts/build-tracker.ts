@@ -3,7 +3,7 @@ import { build, type BuildOptions } from "esbuild";
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 
-const LIMIT_GZIP = 4096;
+const LIMIT_GZIP = 4608; // 4.5 KB: room for the ?hm_debug=1 status badge
 const common: BuildOptions = { bundle: true, minify: true, format: "iife", target: ["es2018"], legalComments: "none" };
 
 await build({ ...common, entryPoints: ["tracker/src/index.ts"], outfile: "dist/tracker.js" });
