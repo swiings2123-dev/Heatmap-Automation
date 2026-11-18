@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { ActivityItem, Device, HeatmapResponse, PageInfo, StatsResponse } from "../../shared/types";
+import type { ActivityItem, ActivityResponse, Device, HeatmapResponse, PageInfo, StatsResponse } from "../../shared/types";
 import { Heatmap, type Layers } from "./components/Heatmap";
 import { ClicksChart, Frustration, ScrollFunnel, StatTiles, TopElements } from "./components/Panels";
 import { SnippetBox, SnippetTab } from "./components/Snippet";
@@ -99,7 +99,7 @@ export function App() {
   }, []);
   const pages = useData<PageInfo[]>("pages", () => api<PageInfo[]>("/api/pages"), auto ? 10_000 : null, onAuth);
   // Where clicks are landing right now, so a viewer can jump to the page being tested/used.
-  const activity = useData<ActivityItem[]>(auto && tab === "heatmap" ? "activity" : null, () => api<ActivityItem[]>("/api/activity"), auto ? 3000 : null, onAuth);
+  const activity = useData<ActivityResponse>(auto && tab === "heatmap" ? "activity" : null, () => api<ActivityResponse>("/api/activity"), auto ? 3000 : null, onAuth);
   const reloadPages = pages.reload;
   const jumpTo = useCallback(
     (a: ActivityItem) => {
@@ -269,8 +269,14 @@ export function App() {
               </span>
             </div>
           )}
-          {tab === "heatmap" && auto && (activity.data?.length ?? 0) > 0 && (
-            <ActivityBar items={activity.data!} current={{ store, page, device }} multiStore={stores.length > 1} onPick={jumpTo} />
+          {tab === "heatmap" && auto && activity.data && (
+            <ActivityBar
+              items={Array.isArray(activity.data.items) ? activity.data.items : []}
+              lastEventTs={activity.data.lastEventTs ?? 0}
+              current={{ store, page, device }}
+              multiStore={stores.length > 1}
+              onPick={jumpTo}
+            />
           )}
         </div>
       </header>
@@ -381,17 +387,24 @@ export function App() {
   );
 }
 
-const ago = (ms: number) => (ms < 60_000 ? `${Math.max(0, Math.round(ms / 1000))}s ago` : `${Math.round(ms / 60_000)}m ago`);
+const ago = (ms: number) =>
+  ms < 60_000
+    ? `${Math.max(0, Math.round(ms / 1000))}s ago`
+    : ms < 3_600_000
+      ? `${Math.round(ms / 60_000)}m ago`
+      : `${Math.floor(ms / 3_600_000)}h ${Math.round((ms % 3_600_000) / 60_000)}m ago`;
 const DEVICE_LABEL: Record<Device, string> = { mobile: "Mobile", tablet: "Tablet", desktop: "Desktop" };
 
 /** Live activity: pages+devices that got clicks in the last 10 minutes. Tap one to open it. */
 function ActivityBar({
   items,
+  lastEventTs,
   current,
   multiStore,
   onPick,
 }: {
   items: ActivityItem[];
+  lastEventTs: number;
   current: { store: string; page: string; device: Device };
   multiStore: boolean;
   onPick: (a: ActivityItem) => void;
@@ -407,6 +420,14 @@ function ActivityBar({
         <span className="pulse-dot size-1.5 rounded-full bg-rage" aria-hidden />
         Live activity
       </span>
+      {/* Nothing at all for 15+ min usually means the tunnel/server path is down, not that nobody visits. */}
+      {lastEventTs > 0 && now - lastEventTs > 15 * 60_000 ? (
+        <span className="shrink-0 rounded-full bg-rage/15 px-3 py-1 text-xs font-medium text-rage" data-testid="stale-warning">
+          No data from your stores for {ago(now - lastEventTs).replace(" ago", "")} - the tunnel (ngrok) may be down. Run restart-ngrok.cmd
+        </span>
+      ) : (
+        !items.length && <span className="shrink-0 text-xs text-ink-3">No clicks in the last 10 minutes</span>
+      )}
       {items.map((a) => {
         const active = a.store === current.store && a.handle === current.page && a.device === current.device;
         const fresh = now - a.lastTs < 15_000;

@@ -86,6 +86,8 @@ export interface Storage {
   recentSelectors(store: string, handle: string, device: Device, since: number, limit: number): Promise<string[]>;
   /** Pages+devices that got clicks since `since`, most recent first (live activity feed). */
   recentActivity(since: number, limit: number): Promise<ActivityItem[]>;
+  /** Timestamp of the newest event of any kind across all stores (0 if none). */
+  lastEventTs(): Promise<number>;
   /** Id of the newest CLICK event for a page+device (0 if none). A cheap "anything new?" check for live dashboards. */
   latestEventId(store: string, handle: string, device: Device): Promise<number>;
   /** Devices that have any events for a page. */

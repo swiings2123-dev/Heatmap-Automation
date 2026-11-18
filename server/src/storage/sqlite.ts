@@ -423,6 +423,10 @@ export class SqliteStorage implements Storage {
       .all(since, limit) as ActivityItem[];
   }
 
+  async lastEventTs(): Promise<number> {
+    return (this.db.prepare(`SELECT COALESCE(MAX(ts), 0) AS t FROM events`).get() as { t: number }).t;
+  }
+
   async latestEventId(store: string, handle: string, device: Device): Promise<number> {
     const r = this.db
       .prepare(`SELECT COALESCE(MAX(id), 0) AS id FROM events WHERE store = ? AND handle = ? AND device = ? AND type = 'click'`)

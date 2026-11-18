@@ -99,6 +99,7 @@ describe("SqliteStorage", () => {
     expect(act.map((a) => a.handle).sort()).toEqual(["hot", "old"]);
     expect(act.find((a) => a.handle === "hot")).toMatchObject({ store: "shop.test", device: "mobile", clicks: 2 });
     expect(await db.recentActivity(Date.now() + 3_600_000, 5)).toEqual([]);
+    expect(await db.lastEventTs()).toBeGreaterThan(now - 60_000);
   });
 
   it("reports the newest click id per page+device for live polling", async () => {

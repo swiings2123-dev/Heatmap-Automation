@@ -11,3 +11,4 @@ playwright-report/
 data-e2e/
 data-test/
 start-heatmap.cmd
+restart-ngrok.cmd

@@ -103,6 +103,12 @@ export interface ActivityItem {
   lastTs: number;
 }
 
+/** /api/activity: recent click activity + when ANY event last arrived (to spot a dead tunnel). */
+export interface ActivityResponse {
+  items: ActivityItem[];
+  lastEventTs: number;
+}
+
 export interface PageInfo {
   store: string;
   handle: string;
