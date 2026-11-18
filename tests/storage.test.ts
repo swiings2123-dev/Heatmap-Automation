@@ -92,6 +92,17 @@ describe("SqliteStorage", () => {
     expect(ist.perDay.find((d) => d.clicks)?.day).toBe("2026-03-11");
   });
 
+  it("reports the newest click id per page+device for live polling", async () => {
+    expect(await db.latestEventId("shop.test", "tee", "mobile")).toBe(0);
+    await db.insertEvents(batch([click()]), now);
+    const first = await db.latestEventId("shop.test", "tee", "mobile");
+    expect(first).toBeGreaterThan(0);
+    await db.insertEvents(batch([click()], { page: "other" }), now);
+    expect(await db.latestEventId("shop.test", "tee", "mobile")).toBe(first); // other page doesn't count
+    await db.insertEvents(batch([click()]), now);
+    expect(await db.latestEventId("shop.test", "tee", "mobile")).toBeGreaterThan(first);
+  });
+
   it("versions screenshots per page+device", async () => {
     const base = { store: "shop.test", handle: "tee", device: "mobile" as const, url: "u", path: "s/{version}.jpg", layoutPath: "s/{version}.json", pageWidth: 390, pageHeight: 5000, layoutHash: "a", capturedAt: now, checkedAt: now };
     const v1 = await db.addScreenshot(base);

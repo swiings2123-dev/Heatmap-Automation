@@ -84,6 +84,8 @@ export interface Storage {
   queryStats(filter: EventFilter, opts: StatsOptions): Promise<StatsResponse>;
   /** Selectors clicked recently on a page+device (what the layout probe must measure). */
   recentSelectors(store: string, handle: string, device: Device, since: number, limit: number): Promise<string[]>;
+  /** Id of the newest CLICK event for a page+device (0 if none). A cheap "anything new?" check for live dashboards. */
+  latestEventId(store: string, handle: string, device: Device): Promise<number>;
   /** Devices that have any events for a page. */
   devicesForPage(store: string, handle: string): Promise<Device[]>;
 

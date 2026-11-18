@@ -5,6 +5,7 @@ import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import { timingSafeEqual } from "node:crypto";
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import { gzipSync } from "node:zlib";
 import { z } from "zod";
 import type { Device, HeatmapResponse, LayoutFile, PointSet } from "../../shared/types";
 import { ROOT, type Config } from "./config";
@@ -83,6 +84,18 @@ export async function buildApp({ cfg, storage, runner, logger }: AppDeps) {
   });
   await app.register(rateLimit, { global: false });
 
+  // Gzip larger JSON API responses (heatmap/stats are tens of KB and polled while Live is on;
+  // ~5-7x smaller over a tunnel or slow connection). Small payloads aren't worth it.
+  app.addHook("onSend", async (req, reply, payload) => {
+    if (typeof payload !== "string" || payload.length < 1024) return payload;
+    if (!String(reply.getHeader("content-type") ?? "").includes("application/json")) return payload;
+    if (!String(req.headers["accept-encoding"] ?? "").includes("gzip")) return payload;
+    reply.header("Content-Encoding", "gzip");
+    reply.header("Vary", "Accept-Encoding");
+    reply.removeHeader("content-length");
+    return gzipSync(payload);
+  });
+
   const requireAuth = async (req: FastifyRequest, reply: FastifyReply) => {
     if (!cfg.production) return;
     const header = req.headers.authorization?.replace(/^Bearer\s+/i, "") ?? "";
@@ -159,6 +172,15 @@ export async function buildApp({ cfg, storage, runner, logger }: AppDeps) {
     api.addHook("preHandler", requireAuth);
 
     api.get("/api/stores", async () => storage.listStores());
+
+    // Tiny "anything new?" probe: the live dashboard polls this often and only refetches
+    // the (much larger) heatmap + stats when the id changes.
+    api.get("/api/latest", async (req, reply) => {
+      const q = z.object({ store: z.string().min(1), page: z.string().min(1), device: z.enum(["mobile", "tablet", "desktop"]) }).safeParse(req.query);
+      if (!q.success) return reply.code(400).send({ error: q.error.issues[0]?.message });
+      reply.header("Cache-Control", "no-store");
+      return { id: await storage.latestEventId(q.data.store, q.data.page, q.data.device) };
+    });
 
     api.get("/api/pages", async (req) => {
       const q = z.object({ store: z.string().optional() }).parse(req.query);

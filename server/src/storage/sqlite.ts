@@ -413,6 +413,13 @@ export class SqliteStorage implements Storage {
     return r ? toShot(r) : null;
   }
 
+  async latestEventId(store: string, handle: string, device: Device): Promise<number> {
+    const r = this.db
+      .prepare(`SELECT COALESCE(MAX(id), 0) AS id FROM events WHERE store = ? AND handle = ? AND device = ? AND type = 'click'`)
+      .get(store, handle, device) as { id: number };
+    return r.id;
+  }
+
   async markScreenshotChecked(id: number, at: number): Promise<void> {
     this.db.prepare(`UPDATE screenshots SET checked_at = ? WHERE id = ?`).run(at, id);
   }

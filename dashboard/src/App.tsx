@@ -111,10 +111,30 @@ export function App() {
 
   const filters: Filters = { store, page, device, preset, source };
   const key = store && page ? JSON.stringify(filters) : null;
-  const poll = auto ? 5000 : null;
+  // Live: a tiny "anything new?" probe every 2 s; the big heatmap + stats requests only run when
+  // a new event arrived (plus a slow 30 s safety refresh). Fast updates, ~99% less bandwidth over the tunnel.
+  const poll = auto ? 30_000 : null;
   const heat = useData<HeatmapResponse>(key, () => api<HeatmapResponse>("/api/heatmap", filterParams(filters)), poll, onAuth);
   const reloadHeat = heat.reload;
   const stats = useData<StatsResponse>(key, () => api<StatsResponse>("/api/stats", filterParams(filters)), poll, onAuth);
+  const reloadStats = stats.reload;
+  const latest = useData<{ id: number }>(
+    auto && key ? `latest:${key}` : null,
+    () => api<{ id: number }>("/api/latest", { store, page, device }),
+    auto ? 2000 : null,
+    onAuth,
+  );
+  const latestId = latest.data?.id;
+  const seen = useRef<{ key: string | null; id: number | undefined }>({ key: null, id: undefined });
+  useEffect(() => {
+    if (latestId === undefined) return;
+    const prev = seen.current;
+    if (prev.key === key && prev.id !== undefined && prev.id !== latestId) {
+      void reloadHeat();
+      void reloadStats();
+    }
+    seen.current = { key, id: latestId };
+  }, [key, latestId, reloadHeat, reloadStats]);
 
   // No screenshot yet: watch for an automatic capture (first traffic triggers one on the server).
   const noShot = !!heat.data && !heat.data.screenshot;
@@ -228,11 +248,11 @@ export function App() {
               <span className="glass inline-flex shrink-0 items-center rounded-full px-3 py-1.5">
                 <Toggle checked={auto} onChange={setAuto}>
                   <span className="flex items-center gap-1.5">
-                    {auto && <span className={`pulse-dot size-1.5 rounded-full ${heat.error || stats.error ? "bg-rage" : "bg-good"}`} aria-hidden />}
+                    {auto && <span className={`pulse-dot size-1.5 rounded-full ${latest.error || heat.error || stats.error ? "bg-rage" : "bg-good"}`} aria-hidden />}
                     Live
                   </span>
                 </Toggle>
-                {auto && <LiveStatus updatedAt={Math.min(heat.updatedAt || Infinity, stats.updatedAt || Infinity)} error={heat.error || stats.error} />}
+                {auto && <LiveStatus updatedAt={latest.updatedAt} error={latest.error || heat.error || stats.error} />}
               </span>
             </div>
           )}
@@ -345,7 +365,7 @@ export function App() {
   );
 }
 
-/** "updated 3s ago" next to the Live toggle, so it's obvious the data is refreshing (or that it stopped). */
+/** "synced 2s ago" next to the Live toggle, so it's obvious the data is refreshing (or that it stopped). */
 function LiveStatus({ updatedAt, error }: { updatedAt: number; error: string | null }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -357,7 +377,7 @@ function LiveStatus({ updatedAt, error }: { updatedAt: number; error: string | n
   const secs = Math.max(0, Math.round((now - updatedAt) / 1000));
   return (
     <span className={`tabular ml-2 font-mono text-[11px] ${secs > 20 ? "text-rage" : "text-ink-3"}`} data-testid="live-status">
-      updated {secs}s ago
+      synced {secs}s ago
     </span>
   );
 }

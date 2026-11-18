@@ -266,7 +266,7 @@ const BOT_UA = /bot|crawl|spider|slurp|headless|lighthouse|pagespeed|pingdom|gtm
 
     // --- pageview + flushing ---
     push({ t: "pageview", ts: Date.now(), pw: de.scrollWidth, ph: de.scrollHeight });
-    setInterval(flush, 3000);
+    setInterval(flush, 1500); // short interval so the live dashboard shows clicks within a few seconds
     d.addEventListener("visibilitychange", () => {
       if (d.visibilityState === "hidden") flush();
     });
