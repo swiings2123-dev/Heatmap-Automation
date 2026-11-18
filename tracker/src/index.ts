@@ -49,18 +49,18 @@ const BOT_UA = /bot|crawl|spider|slurp|headless|lighthouse|pagespeed|pingdom|gtm
     const skip = w.HEATMAP_OPTOUT
       ? "opted out (HEATMAP_OPTOUT)"
       : nav.doNotTrack === "1" || (w as unknown as { doNotTrack?: string }).doNotTrack === "1"
-        ? "NOT tracking - Do Not Track is ON in this browser"
+        ? "OFF: Do Not Track is on"
         : nav.globalPrivacyControl === true
-          ? "NOT tracking - Global Privacy Control is ON (Firefox private, Brave, Samsung secret mode...)"
+          ? "OFF: Global Privacy Control is on"
           : nav.webdriver
-            ? "NOT tracking - automated browser"
+            ? "OFF: automated browser"
             : BOT_UA.test(nav.userAgent)
-              ? "NOT tracking - bot user agent"
+              ? "OFF: bot"
               : "";
     if (skip) return badge(skip, false);
 
     const match = location.pathname.match(/\/products\/([^/?#]+)/);
-    if (!match && ds.allPages !== "true") return badge("NOT tracking - not a /products/ page", false);
+    if (!match && ds.allPages !== "true") return badge("OFF: not a product page", false);
     const page = match ? decodeURIComponent(match[1]!).toLowerCase() : location.pathname.replace(/\/+$/, "") || "/";
 
     let endpoint = w.HEATMAP_ENDPOINT || ds.endpoint || "";
@@ -181,7 +181,7 @@ const BOT_UA = /bot|crawl|spider|slurp|headless|lighthouse|pagespeed|pingdom|gtm
       } catch {}
     };
     w.__hm = { flush };
-    badge("tracking " + page + " (" + deviceOf() + ") - waiting for first send", true);
+    badge("tracking " + page + " (" + deviceOf() + ")", true);
 
     // --- dead-click watching: observe DOM only while a check is pending ---
     // Counted as "something happened": nodes added/removed anywhere (drawer, modal, toast),
@@ -230,45 +230,81 @@ const BOT_UA = /bot|crawl|spider|slurp|headless|lighthouse|pagespeed|pingdom|gtm
     let labelTs = 0;
     // NaN (zero-size element) -> centre; otherwise clamp to 0..1, 3 decimals.
     const frac = (v: number) => (isFinite(v) ? r(Math.min(1, Math.max(0, v)) * 1000) / 1000 : 0.5);
+    const recordClick = (target: Element | null, clientX: number, clientY: number, timeStamp: number, keyboard: boolean) => {
+      const el = actionableTarget(target);
+      if (!el || !target || el === de || el === d.body) return;
+      if (el === labelControl && timeStamp - labelTs < 100) return;
+      if (el.tagName === "LABEL") {
+        labelControl = (el as HTMLLabelElement).control;
+        labelTs = timeStamp;
+      }
+      const rect = el.getBoundingClientRect();
+      // Keyboard-activated clicks have no pointer position: use the element centre.
+      const cx = keyboard ? rect.left + rect.width / 2 : clientX;
+      const cy = keyboard ? rect.top + rect.height / 2 : clientY;
+      const ts = Date.now();
+      const ev: WireClick = {
+        t: "click",
+        ts,
+        x: r(cx + w.scrollX),
+        y: r(cy + w.scrollY),
+        pw: de.scrollWidth,
+        ph: de.scrollHeight,
+        vx: r(cx),
+        vy: r(cy),
+        sel: cssSelector(el),
+        lbl: labelFor(el),
+        ex: frac((cx - rect.left) / rect.width),
+        ey: frac((cy - rect.top) / rect.height),
+      };
+      if (positionMode(el)) ev.fx = 1;
+      if (rage.hit(ev.x, ev.y, ts)) ev.rg = 1;
+      try {
+        if (el.matches(ATC_SELECTOR) || el.closest(ATC_SELECTOR)) ev.atc = 1;
+      } catch {}
+      if (isInteractive(target, el)) push(ev);
+      else watchDead(ev, el);
+    };
+    let lastClickAt = 0;
     d.addEventListener(
       "click",
       (e: MouseEvent) => {
         try {
+          lastClickAt = Date.now();
+          recordClick(e.target as Element | null, e.clientX, e.clientY, e.timeStamp, e.detail === 0 && !e.clientX && !e.clientY);
+        } catch {}
+      },
+      { capture: true, passive: true },
+    );
+
+    // --- touch taps that never become a "click" ---
+    // iOS Safari only dispatches click for elements it considers clickable (links, buttons, cursor:pointer),
+    // so taps on photos/text/badges were invisible. A short, still, single-finger tap with no click
+    // within 400 ms is recorded as a click (the click handler wins when the browser does send one).
+    let tapStart: { x: number; y: number; t: number } | null = null;
+    d.addEventListener(
+      "pointerdown",
+      (e: PointerEvent) => {
+        tapStart = e.pointerType === "touch" && e.isPrimary ? { x: e.clientX, y: e.clientY, t: Date.now() } : null;
+      },
+      { capture: true, passive: true },
+    );
+    d.addEventListener(
+      "pointerup",
+      (e: PointerEvent) => {
+        try {
+          const st = tapStart;
+          tapStart = null;
+          if (!st || e.pointerType !== "touch" || Date.now() - st.t > 600) return;
+          if (Math.abs(e.clientX - st.x) > 10 || Math.abs(e.clientY - st.y) > 10) return; // a scroll/swipe, not a tap
           const target = e.target as Element | null;
-          const el = actionableTarget(target);
-          if (!el || !target || el === de || el === d.body) return;
-          if (el === labelControl && e.timeStamp - labelTs < 100) return;
-          if (el.tagName === "LABEL") {
-            labelControl = (el as HTMLLabelElement).control;
-            labelTs = e.timeStamp;
-          }
-          const rect = el.getBoundingClientRect();
-          // Keyboard-activated clicks have no pointer position: use the element centre.
-          const keyboard = e.detail === 0 && !e.clientX && !e.clientY;
-          const cx = keyboard ? rect.left + rect.width / 2 : e.clientX;
-          const cy = keyboard ? rect.top + rect.height / 2 : e.clientY;
-          const ts = Date.now();
-          const ev: WireClick = {
-            t: "click",
-            ts,
-            x: r(cx + w.scrollX),
-            y: r(cy + w.scrollY),
-            pw: de.scrollWidth,
-            ph: de.scrollHeight,
-            vx: r(cx),
-            vy: r(cy),
-            sel: cssSelector(el),
-            lbl: labelFor(el),
-            ex: frac((cx - rect.left) / rect.width),
-            ey: frac((cy - rect.top) / rect.height),
-          };
-          if (positionMode(el)) ev.fx = 1;
-          if (rage.hit(ev.x, ev.y, ts)) ev.rg = 1;
-          try {
-            if (el.matches(ATC_SELECTOR) || el.closest(ATC_SELECTOR)) ev.atc = 1;
-          } catch {}
-          if (isInteractive(target, el)) push(ev);
-          else watchDead(ev, el);
+          const { clientX, clientY, timeStamp } = e;
+          setTimeout(() => {
+            try {
+              if (lastClickAt >= st.t) return; // the browser sent a real click for this tap
+              recordClick(target, clientX, clientY, timeStamp, false);
+            } catch {}
+          }, 400);
         } catch {}
       },
       { capture: true, passive: true },
