@@ -59,6 +59,11 @@ export interface ScreenshotRow {
   checkedAt: number;
 }
 
+export interface AtcCount {
+  sessions: number;
+  atcSessions: number;
+}
+
 export interface StatsOptions {
   atcLabels: string[];
   /** browser's Date#getTimezoneOffset() in minutes, used for day boundaries */
@@ -84,6 +89,10 @@ export interface Storage {
   queryStats(filter: EventFilter, opts: StatsOptions): Promise<StatsResponse>;
   /** Selectors clicked recently on a page+device (what the layout probe must measure). */
   recentSelectors(store: string, handle: string, device: Device, since: number, limit: number): Promise<string[]>;
+  /** Store-wide sessions / add-to-cart sessions for one device and range (benchmark for a page). */
+  storeAtc(store: string, device: Device, from: number, to: number, atcLabels: string[]): Promise<AtcCount>;
+  /** Add-to-cart sessions per traffic source for a page+device (ignores the filter's source). */
+  atcBySource(filter: EventFilter, atcLabels: string[]): Promise<(AtcCount & { source: string })[]>;
   /** Pages+devices that got clicks since `since`, most recent first (live activity feed). */
   recentActivity(since: number, limit: number): Promise<ActivityItem[]>;
   /** Timestamp of the newest event of any kind across all stores (0 if none). */

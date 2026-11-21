@@ -4,6 +4,7 @@ import path from "node:path";
 import type { ActivityItem, Device, ElementStat, PageInfo, StatsResponse, WireBatch } from "../../../shared/types";
 import type {
   AnchoredBin,
+  AtcCount,
   ClickKind,
   ElementCount,
   EventFilter,
@@ -258,14 +259,42 @@ export class SqliteStorage implements Storage {
       .all({ ...w.params, limit }) as ElementCount[];
   }
 
-  async queryStats(f: EventFilter, opts: StatsOptions): Promise<StatsResponse> {
-    const w = this.where(f);
+  /** SQL condition (+ params) for "this click is an add-to-cart", shared by every ATC metric. */
+  private atcCondition(atcLabels: string[]) {
     const atcParams: Record<string, string> = {};
-    const atcLike = opts.atcLabels.map((l, i) => {
+    const atcLike = atcLabels.map((l, i) => {
       atcParams[`atc${i}`] = `%${l.replace(/[%_]/g, "")}%`;
       return `lower(label) LIKE @atc${i}`;
     });
-    const atc = `(is_atc = 1${atcLike.length ? " OR " + atcLike.join(" OR ") : ""})`;
+    return { atc: `(is_atc = 1${atcLike.length ? " OR " + atcLike.join(" OR ") : ""})`, atcParams };
+  }
+
+  async storeAtc(store: string, device: Device, from: number, to: number, atcLabels: string[]): Promise<AtcCount> {
+    const { atc, atcParams } = this.atcCondition(atcLabels);
+    return this.db
+      .prepare(
+        `SELECT COUNT(DISTINCT session_id) AS sessions,
+                COUNT(DISTINCT CASE WHEN type = 'click' AND ${atc} THEN session_id END) AS atcSessions
+         FROM events WHERE store = @store AND device = @device AND ts >= @from AND ts < @to`,
+      )
+      .get({ store, device, from, to, ...atcParams }) as AtcCount;
+  }
+
+  async atcBySource(f: EventFilter, atcLabels: string[]): Promise<(AtcCount & { source: string })[]> {
+    const w = this.where({ ...f, source: undefined });
+    const { atc, atcParams } = this.atcCondition(atcLabels);
+    return this.db
+      .prepare(
+        `SELECT source, COUNT(DISTINCT session_id) AS sessions,
+                COUNT(DISTINCT CASE WHEN type = 'click' AND ${atc} THEN session_id END) AS atcSessions
+         FROM events WHERE ${w.sql} GROUP BY source ORDER BY sessions DESC LIMIT 8`,
+      )
+      .all({ ...w.params, ...atcParams }) as (AtcCount & { source: string })[];
+  }
+
+  async queryStats(f: EventFilter, opts: StatsOptions): Promise<StatsResponse> {
+    const w = this.where(f);
+    const { atc, atcParams } = this.atcCondition(opts.atcLabels);
 
     const totals = this.db
       .prepare(

@@ -11,6 +11,7 @@ import type { Device, HeatmapResponse, LayoutFile, PointSet } from "../../shared
 import { ROOT, type Config } from "./config";
 import { checkPageHtml } from "./check";
 import { demoImageSvg, demoPageHtml } from "./demo";
+import { buildInsights } from "./lib/insights";
 import { resolvePoints } from "./lib/resolve";
 import { seedPage } from "./lib/seed";
 import { parseBatch } from "./lib/validate";
@@ -255,6 +256,28 @@ export async function buildApp({ cfg, storage, runner, logger }: AppDeps) {
       const parsed = filterSchema.safeParse(req.query);
       if (!parsed.success) return reply.code(400).send({ error: parsed.error.issues[0]?.message });
       return storage.queryStats(toFilter(parsed.data), { atcLabels: cfg.atcLabels, tzOffset: parsed.data.tz });
+    });
+
+    // CRO pointers for the page+device: page stats + store benchmark + per-source ATC + element positions.
+    api.get("/api/insights", async (req, reply) => {
+      const parsed = filterSchema.safeParse(req.query);
+      if (!parsed.success) return reply.code(400).send({ error: parsed.error.issues[0]?.message });
+      const filter = toFilter(parsed.data);
+      const [stats, storeAtc, bySource, shot] = await Promise.all([
+        storage.queryStats(filter, { atcLabels: cfg.atcLabels, tzOffset: parsed.data.tz }),
+        storage.storeAtc(filter.store, filter.device, filter.from, filter.to, cfg.atcLabels),
+        storage.atcBySource(filter, cfg.atcLabels),
+        storage.getActiveScreenshot(filter.store, filter.handle, filter.device),
+      ]);
+      const layout = shot ? loadLayout(cfg, shot) : null;
+      return buildInsights({
+        stats,
+        device: filter.device,
+        atcLabels: cfg.atcLabels,
+        storeAtc,
+        bySource,
+        layout: layout ? { pageHeight: layout.height, viewportH: layout.viewport.h, elements: layout.elements } : null,
+      });
     });
 
     api.get("/api/screenshots/:file", async (req, reply) => {

@@ -109,6 +109,28 @@ export interface ActivityResponse {
   lastEventTs: number;
 }
 
+/** One CRO pointer for a page+device, derived from its click data. */
+export type InsightLevel = "high" | "medium" | "low" | "good" | "info";
+export interface Insight {
+  id: string;
+  level: InsightLevel;
+  title: string;
+  /** the numbers behind it */
+  evidence: string;
+  /** what to change */
+  fix: string;
+  /** element to highlight on the heatmap, when the pointer is about one element */
+  selector?: string;
+}
+export interface InsightsResponse {
+  insights: Insight[];
+  sessions: number;
+  atcRate: number;
+  /** store-wide add-to-cart rate for the same device/range (null when too little data) */
+  storeAtcRate: number | null;
+  confidence: "low" | "medium" | "high";
+}
+
 export interface PageInfo {
   store: string;
   handle: string;

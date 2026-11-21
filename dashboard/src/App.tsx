@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { ActivityItem, ActivityResponse, Device, HeatmapResponse, PageInfo, StatsResponse } from "../../shared/types";
+import type { ActivityItem, ActivityResponse, Device, HeatmapResponse, InsightsResponse, PageInfo, StatsResponse } from "../../shared/types";
 import { Heatmap, type Layers } from "./components/Heatmap";
+import { InsightsPanel } from "./components/Insights";
 import { ClicksChart, Frustration, ScrollFunnel, StatTiles, TopElements } from "./components/Panels";
 import { SnippetBox, SnippetTab } from "./components/Snippet";
 import { Button, Card, Empty, Segmented, Select, ThemeSwitch, Toggle } from "./components/ui";
@@ -131,6 +132,8 @@ export function App() {
   const reloadHeat = heat.reload;
   const stats = useData<StatsResponse>(key, () => api<StatsResponse>("/api/stats", filterParams(filters)), poll, onAuth);
   const reloadStats = stats.reload;
+  // CRO pointers (slower to change; refresh with the 30 s safety poll).
+  const insights = useData<InsightsResponse>(key, () => api<InsightsResponse>("/api/insights", filterParams(filters)), poll, onAuth);
   const latest = useData<{ id: number }>(
     auto && key ? `latest:${key}` : null,
     () => api<{ id: number }>("/api/latest", { store, page, device }),
@@ -287,9 +290,20 @@ export function App() {
         ) : pages.data && pages.data.length === 0 ? (
           <Onboarding config={config} onSeed={seed} busy={busy === "seed"} />
         ) : (
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_400px]">
+          <div className="grid grid-flow-row-dense grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[340px_minmax(0,1fr)_380px]">
+            {/* CRO pointers: left of the screenshot on wide screens, below it on smaller ones. */}
+            <div className="order-2 min-w-0 self-start lg:col-span-2 xl:sticky xl:top-4 xl:order-1 xl:col-span-1 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto">
+              <InsightsPanel
+                data={insights.data}
+                error={insights.error}
+                active={highlight}
+                locatable={new Set((h?.elements ?? []).filter((e) => e.rect).map((e) => e.selector))}
+                onShow={setHighlight}
+              />
+            </div>
             <Card
               hud
+              className="order-1 xl:order-2"
               title={
                 <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                   <span className="truncate">{page || "…"}</span>
@@ -366,7 +380,7 @@ export function App() {
               )}
             </Card>
 
-            <aside className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-5">
+            <aside className="order-3 grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-5">
               {stats.error && <p className="rounded-xl border border-rage/30 bg-rage/10 px-3 py-2 text-sm text-rage">Couldn't load stats: {stats.error}</p>}
               {s ? (
                 <>
