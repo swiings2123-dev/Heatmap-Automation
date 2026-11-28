@@ -3,7 +3,7 @@ import rateLimit from "@fastify/rate-limit";
 import fastifyStatic from "@fastify/static";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import { timingSafeEqual } from "node:crypto";
-import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { z } from "zod";
@@ -11,6 +11,7 @@ import type { Device, HeatmapResponse, LayoutFile, PointSet } from "../../shared
 import { ROOT, type Config } from "./config";
 import { checkPageHtml } from "./check";
 import { demoImageSvg, demoPageHtml } from "./demo";
+import { importTarget } from "./lib/import";
 import { buildInsights } from "./lib/insights";
 import { resolvePoints } from "./lib/resolve";
 import { seedPage } from "./lib/seed";
@@ -339,6 +340,24 @@ export async function buildApp({ cfg, storage, runner, logger }: AppDeps) {
       return { ...result, store, page, usedLayouts: Object.keys(layouts) };
     });
   });
+
+  // One-time data move to a hosted server: PUT raw file bytes, token required, off unless IMPORT_ENABLED=1.
+  if (process.env.IMPORT_ENABLED === "1") {
+    app.register(async (imp) => {
+      imp.addHook("preHandler", requireAuth);
+      imp.addContentTypeParser("application/octet-stream", { parseAs: "buffer", bodyLimit: 128 * 1024 * 1024 }, (_req, body, done) =>
+        done(null, body),
+      );
+      imp.put("/api/admin/import/*", { bodyLimit: 128 * 1024 * 1024 }, async (req, reply) => {
+        const rel = (req.params as { "*": string })["*"];
+        const target = importTarget(cfg.dataDir, rel);
+        if (!target || !Buffer.isBuffer(req.body)) return reply.code(400).send({ error: "bad path or body" });
+        mkdirSync(path.dirname(target), { recursive: true });
+        writeFileSync(target, req.body);
+        return { ok: true, bytes: req.body.length };
+      });
+    });
+  }
 
   app.get("/check", async (_req, reply) => reply.type("text/html; charset=utf-8").header("Cache-Control", "no-store").send(checkPageHtml()));
 

@@ -1,9 +1,11 @@
 import { loadConfig } from "./config";
 import { buildApp } from "./app";
+import { applyStagedImport } from "./lib/import";
 import { createStorage } from "./storage";
 import { CaptureRunner } from "./worker/runner";
 
 const cfg = loadConfig();
+applyStagedImport(cfg.dataDir);
 const storage = createStorage(cfg);
 const runner = new CaptureRunner(storage, cfg, (m) => console.log(m));
 const app = await buildApp({ cfg, storage, runner, logger: true });
