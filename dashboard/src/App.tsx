@@ -434,10 +434,10 @@ function ActivityBar({
         <span className="pulse-dot size-1.5 rounded-full bg-rage" aria-hidden />
         Live activity
       </span>
-      {/* Nothing at all for 15+ min usually means the tunnel/server path is down, not that nobody visits. */}
+      {/* Nothing at all for 15+ min usually means the snippet or server path is broken, not that nobody visits. */}
       {lastEventTs > 0 && now - lastEventTs > 15 * 60_000 ? (
         <span className="shrink-0 rounded-full bg-rage/15 px-3 py-1 text-xs font-medium text-rage" data-testid="stale-warning">
-          No data from your stores for {ago(now - lastEventTs).replace(" ago", "")} - the tunnel (ngrok) may be down. Run restart-ngrok.cmd
+          No data from your stores for {ago(now - lastEventTs).replace(" ago", "")} - check that the heatmap snippet is still in your store themes
         </span>
       ) : (
         !items.length && <span className="shrink-0 text-xs text-ink-3">No clicks in the last 10 minutes</span>
