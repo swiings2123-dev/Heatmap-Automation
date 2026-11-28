@@ -2,65 +2,92 @@ import { memo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { ElementStat, StatsResponse } from "../../../shared/types";
 import { fmtDec, fmtInt, fmtPct } from "../lib/format";
-import { Card, Segmented } from "./ui";
+import { Badge, Card, Segmented } from "./ui";
 
-const TONES = {
-  base: { bar: "var(--thermal)", glow: "rgb(0 200 255 / 0.18)" },
-  accent: { bar: "linear-gradient(90deg, #8dff4f, #ffd23d)", glow: "rgb(141 255 79 / 0.2)" },
-  rage: { bar: "linear-gradient(90deg, #ff7a1a, #ff1f6b)", glow: "rgb(255 31 107 / 0.22)" },
-  dead: { bar: "linear-gradient(90deg, #6d3fe0, #c4b5fd)", glow: "rgb(167 139 250 / 0.22)" },
-};
-
-function Tile({ label, value, sub, tone = "base", i = 0 }: { label: string; value: string; sub?: string; tone?: keyof typeof TONES; i?: number }) {
-  const t = TONES[tone];
+/** Change vs the previous period. `better` says which direction is good. */
+function Delta({ now, prev, kind, better = "up" }: { now: number; prev: number | undefined; kind: "count" | "rate"; better?: "up" | "down" }) {
+  if (prev === undefined) return null;
+  let diff: number;
+  let text: string;
+  if (kind === "rate") {
+    diff = now - prev;
+    if (Math.abs(diff) < 0.0005) return <span className="text-[11.5px] font-medium text-ink-3">no change</span>;
+    text = `${(Math.abs(diff) * 100).toFixed(1)} pts`;
+  } else {
+    if (!prev) return null;
+    diff = (now - prev) / prev;
+    if (Math.abs(diff) < 0.005) return <span className="text-[11.5px] font-medium text-ink-3">no change</span>;
+    text = `${Math.abs(diff * 100).toFixed(Math.abs(diff) < 0.1 ? 1 : 0)}%`;
+  }
+  const good = better === "up" ? diff > 0 : diff < 0;
   return (
-    <div
-      className="glass rise group relative overflow-hidden rounded-2xl px-4 pt-3.5 pb-3 transition-transform duration-300 hover:-translate-y-0.5"
-      style={{ animationDelay: `${i * 50}ms` }}
-    >
-      <span className="absolute inset-x-0 top-0 h-[3px]" style={{ background: t.bar }} aria-hidden />
-      <span
-        className="pointer-events-none absolute -right-8 -top-10 size-28 rounded-full blur-2xl transition-opacity duration-500 group-hover:opacity-100 opacity-70"
-        style={{ background: t.glow }}
-        aria-hidden
-      />
-      <p className="relative font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] text-ink-3">{label}</p>
-      <p className="tabular relative mt-1 font-display text-[26px] leading-tight font-bold text-ink">{value}</p>
-      {sub && <p className="tabular relative mt-0.5 text-xs text-ink-3">{sub}</p>}
+    <span className={`inline-flex items-center gap-0.5 text-[11.5px] font-semibold ${good ? "text-good" : "text-rage"}`} title="vs previous period">
+      {diff > 0 ? "▲" : "▼"} {text}
+    </span>
+  );
+}
+
+const share = (n: number, of: number) => (of ? n / of : 0);
+
+function Tile({ label, value, sub, delta, i = 0 }: { label: string; value: string; sub?: string; delta?: React.ReactNode; i?: number }) {
+  return (
+    <div className="card rise min-w-0 rounded-xl px-4 py-3.5" style={{ animationDelay: `${i * 30}ms` }}>
+      <p className="truncate text-[12px] font-medium text-ink-3">{label}</p>
+      <div className="mt-1 flex items-baseline gap-2">
+        <p className="tabular text-[22px] font-semibold leading-tight tracking-tight text-ink">{value}</p>
+        {delta}
+      </div>
+      {sub && <p className="tabular mt-0.5 truncate text-[11.5px] text-ink-3">{sub}</p>}
     </div>
   );
 }
 
-export const StatTiles = memo(function StatTiles({ s }: { s: StatsResponse }) {
+export const StatTiles = memo(function StatTiles({ s, prev }: { s: StatsResponse; prev?: StatsResponse | null }) {
+  // Too little traffic in the previous window (e.g. tracking started recently): no comparison.
+  const p = prev && prev.sessions >= 30 ? prev : undefined;
   return (
-    <div className="grid min-w-0 grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-2" data-testid="stat-tiles">
-      <Tile i={0} label="Clicks" value={fmtInt(s.clicks)} />
-      <Tile i={1} label="Visitors" value={fmtInt(s.visitors)} sub={`${fmtInt(s.sessions)} sessions`} />
-      <Tile i={2} label="Clicks / visitor" value={fmtDec(s.clicksPerVisitor, 1)} />
-      <Tile i={3} label="ATC click rate" value={fmtPct(s.atcRate)} sub={`${fmtInt(s.atcSessions)} of ${fmtInt(s.sessions)} sessions`} tone="accent" />
-      <Tile i={4} label="Rage clicks" value={fmtInt(s.rageClicks)} sub={s.clicks ? `${fmtPct(s.rageClicks / s.clicks)} of clicks` : undefined} tone="rage" />
-      <Tile i={5} label="Dead clicks" value={fmtInt(s.deadClicks)} sub={s.clicks ? `${fmtPct(s.deadClicks / s.clicks)} of clicks` : undefined} tone="dead" />
+    <div className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6" data-testid="stat-tiles">
+      <Tile i={0} label="Visitors" value={fmtInt(s.visitors)} sub={`${fmtInt(s.sessions)} sessions`} delta={<Delta now={s.visitors} prev={p?.visitors} kind="count" />} />
+      <Tile i={1} label="Clicks" value={fmtInt(s.clicks)} delta={<Delta now={s.clicks} prev={p?.clicks} kind="count" />} />
+      <Tile i={2} label="Clicks per visitor" value={fmtDec(s.clicksPerVisitor, 1)} delta={<Delta now={s.clicksPerVisitor} prev={p?.clicksPerVisitor} kind="count" />} />
+      <Tile
+        i={3}
+        label="Add-to-cart rate"
+        value={fmtPct(s.atcRate)}
+        sub={`${fmtInt(s.atcSessions)} of ${fmtInt(s.sessions)} sessions`}
+        delta={<Delta now={s.atcRate} prev={p?.atcRate} kind="rate" />}
+      />
+      <Tile
+        i={4}
+        label="Rage clicks"
+        value={fmtInt(s.rageClicks)}
+        sub={s.clicks ? `${fmtPct(share(s.rageClicks, s.clicks))} of clicks` : undefined}
+        delta={p && <Delta now={share(s.rageClicks, s.clicks)} prev={share(p.rageClicks, p.clicks)} kind="rate" better="down" />}
+      />
+      <Tile
+        i={5}
+        label="Dead clicks"
+        value={fmtInt(s.deadClicks)}
+        sub={s.clicks ? `${fmtPct(share(s.deadClicks, s.clicks))} of clicks` : undefined}
+        delta={p && <Delta now={share(s.deadClicks, s.clicks)} prev={share(p.deadClicks, p.clicks)} kind="rate" better="down" />}
+      />
     </div>
   );
 });
 
 export const ScrollFunnel = memo(function ScrollFunnel({ s }: { s: StatsResponse }) {
   return (
-    <Card title="How far visitors scroll">
-      <ul className="space-y-3 px-4 py-4">
+    <Card title="Scroll depth" subtitle="Share of sessions that reached each point of the page">
+      <ul className="space-y-2.5 px-4 py-4">
         {s.scroll.map((d) => {
-          const w = Math.max(d.pct * 100, d.pct > 0 ? 2 : 0);
+          const w = Math.max(d.pct * 100, d.pct > 0 ? 1.5 : 0);
           return (
-            <li key={d.depth} className="grid grid-cols-[3rem_1fr_3rem] items-center gap-3 text-sm">
-              <span className="font-mono text-xs text-ink-3">{d.depth}%</span>
-              <span className="relative h-3 overflow-hidden rounded-full bg-surface" title={`${fmtInt(d.sessions)} sessions`}>
-                {/* Gradient sized to the full track, so short bars stay "cold" and full ones run hot. */}
-                <span
-                  className="block h-full rounded-full transition-[width] duration-700"
-                  style={{ width: `${w}%`, background: "var(--thermal)", backgroundSize: `${w ? 10000 / w : 100}% 100%` }}
-                />
+            <li key={d.depth} className="grid grid-cols-[2.75rem_1fr_3rem] items-center gap-3 text-sm">
+              <span className="tabular text-xs text-ink-3">{d.depth}%</span>
+              <span className="relative h-2 overflow-hidden rounded-full bg-surface" title={`${fmtInt(d.sessions)} sessions`}>
+                <span className="block h-full rounded-full bg-accent transition-[width] duration-500" style={{ width: `${w}%`, opacity: 0.35 + d.pct * 0.65 }} />
               </span>
-              <span className="tabular text-right font-display text-[13px] font-semibold text-ink">{fmtPct(d.pct, 0)}</span>
+              <span className="tabular text-right text-[13px] font-semibold text-ink">{fmtPct(d.pct, 0)}</span>
             </li>
           );
         })}
@@ -69,22 +96,22 @@ export const ScrollFunnel = memo(function ScrollFunnel({ s }: { s: StatsResponse
   );
 });
 
-function ElementRow({ e, onHover, active, right, share }: { e: ElementStat; onHover: (s: string | null) => void; active: boolean; right: React.ReactNode; share?: number }) {
+function ElementRow({ e, onHover, active, right, share: bar }: { e: ElementStat; onHover: (s: string | null) => void; active: boolean; right: React.ReactNode; share?: number }) {
   return (
     <li
       onMouseEnter={() => onHover(e.selector)}
       onMouseLeave={() => onHover(null)}
-      className={`relative cursor-default px-4 py-2.5 text-sm transition-colors ${active ? "bg-accent/10" : "hover:bg-surface/70"}`}
+      className={`relative cursor-default px-4 py-2.5 text-sm transition-colors ${active ? "bg-accent/[0.07]" : "hover:bg-surface"}`}
       title={e.selector}
     >
-      {active && <span className="bg-hot absolute inset-y-1.5 left-0 w-[3px] rounded-r-full" aria-hidden />}
+      {active && <span className="absolute inset-y-1.5 left-0 w-[2px] rounded-r-full bg-accent" aria-hidden />}
       <div className="flex items-center justify-between gap-3">
         <span className={`min-w-0 truncate ${e.label ? "font-medium text-ink" : "italic text-ink-3"}`}>{e.label || "Unlabelled element"}</span>
-        <span className="tabular shrink-0 text-[13px] text-ink-2">{right}</span>
+        <span className="tabular shrink-0 text-[12.5px] text-ink-2">{right}</span>
       </div>
-      {share !== undefined && (
+      {bar !== undefined && (
         <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-surface">
-          <span className="block h-full rounded-full" style={{ width: `${Math.max(share * 100, 2)}%`, background: "var(--hot)" }} />
+          <span className="block h-full rounded-full bg-accent/70" style={{ width: `${Math.max(bar * 100, 2)}%` }} />
         </span>
       )}
     </li>
@@ -101,7 +128,7 @@ export function TopElements({ s, highlight, onHover }: { s: StatsResponse; highl
       right={<Segmented label="Sort top elements" value={sort} onChange={setSort} options={[{ value: "clicks", label: "Clicks" }, { value: "cps", label: "Per session" }]} />}
     >
       {rows.length ? (
-        <ol className="divide-y divide-line py-1">
+        <ol className="divide-y divide-line">
           {rows.map((e) => (
             <ElementRow
               key={e.selector}
@@ -133,10 +160,10 @@ export function TopElements({ s, highlight, onHover }: { s: StatsResponse; highl
 export function Frustration({ s, highlight, onHover }: { s: StatsResponse; highlight: string | null; onHover: (sel: string | null) => void }) {
   const rows = s.frustration.slice(0, 8);
   return (
-    <Card title="Where you're doing badly">
+    <Card title="Friction points" subtitle="Elements with rage or dead clicks">
       {rows.length ? (
         <>
-          <ul className="divide-y divide-line py-1">
+          <ul className="divide-y divide-line">
             {rows.map((e) => (
               <ElementRow
                 key={e.selector}
@@ -145,30 +172,20 @@ export function Frustration({ s, highlight, onHover }: { s: StatsResponse; highl
                 active={highlight === e.selector}
                 right={
                   <span className="flex items-center gap-1.5">
-                    {e.rage > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-rage/15 px-2 py-0.5 text-xs font-semibold text-rage">
-                        <span className="size-1.5 rounded-full bg-rage" aria-hidden />
-                        {fmtInt(e.rage)} rage
-                      </span>
-                    )}
-                    {e.dead > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-dead/15 px-2 py-0.5 text-xs font-semibold text-dead">
-                        <span className="size-1.5 rounded-full bg-dead" aria-hidden />
-                        {fmtInt(e.dead)} dead
-                      </span>
-                    )}
+                    {e.rage > 0 && <Badge tone="rage">{fmtInt(e.rage)} rage</Badge>}
+                    {e.dead > 0 && <Badge tone="dead">{fmtInt(e.dead)} dead</Badge>}
                   </span>
                 }
               />
             ))}
           </ul>
           <p className="border-t border-line px-4 py-2.5 text-xs leading-relaxed text-ink-3">
-            Rage = 3+ fast clicks in the same spot. Dead = click on something that did nothing. Often a non-zoomable image, text that looks
-            like a link, or a broken button.
+            <b className="font-semibold text-ink-2">Rage</b>: 3+ fast clicks in the same spot. <b className="font-semibold text-ink-2">Dead</b>: a click that did nothing, often a
+            non-zoomable image, text that looks like a link, or a broken button.
           </p>
         </>
       ) : (
-        <p className="px-4 py-6 text-sm text-ink-3">No rage or dead clicks. Nice. 🧊</p>
+        <p className="px-4 py-6 text-sm text-ink-3">No rage or dead clicks in this range.</p>
       )}
     </Card>
   );
@@ -184,24 +201,17 @@ export const ClicksChart = memo(function ClicksChart({ s }: { s: StatsResponse }
       <div className="h-48 px-2 py-3">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} margin={{ top: 4, right: 8, bottom: 0, left: -18 }} barCategoryGap={3}>
-            <defs>
-              <linearGradient id="hm-bar" x1="0" y1="1" x2="0" y2="0">
-                <stop offset="0%" stopColor="#ff1f6b" />
-                <stop offset="55%" stopColor="#ff7a1a" />
-                <stop offset="100%" stopColor="#ffd23d" />
-              </linearGradient>
-            </defs>
-            <CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="3 4" />
-            <XAxis dataKey="label" tick={{ fontSize: 10.5, fill: "var(--ink-3)", fontFamily: "var(--font-mono)" }} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={16} />
-            <YAxis tick={{ fontSize: 10.5, fill: "var(--ink-3)", fontFamily: "var(--font-mono)" }} tickLine={false} axisLine={false} allowDecimals={false} />
+            <CartesianGrid vertical={false} stroke="var(--line)" />
+            <XAxis dataKey="label" tick={{ fontSize: 11, fill: "var(--ink-3)" }} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={16} />
+            <YAxis tick={{ fontSize: 11, fill: "var(--ink-3)" }} tickLine={false} axisLine={false} allowDecimals={false} />
             <Tooltip
-              cursor={{ fill: "var(--accent)", fillOpacity: 0.08 }}
-              contentStyle={{ background: "var(--panel-solid)", border: "1px solid var(--line-strong)", borderRadius: 12, fontSize: 12, color: "var(--ink)", boxShadow: "var(--glow)" }}
-              labelStyle={{ color: "var(--ink-3)", fontFamily: "var(--font-mono)", fontSize: 11 }}
+              cursor={{ fill: "var(--accent)", fillOpacity: 0.06 }}
+              contentStyle={{ background: "var(--panel-solid)", border: "1px solid var(--line)", borderRadius: 10, fontSize: 12, color: "var(--ink)", boxShadow: "var(--shadow-lg)" }}
+              labelStyle={{ color: "var(--ink-3)", fontSize: 11 }}
               itemStyle={{ color: "var(--ink)" }}
               formatter={(v) => [fmtInt(Number(v)), "Clicks"]}
             />
-            <Bar dataKey="clicks" fill="url(#hm-bar)" radius={[6, 6, 2, 2]} maxBarSize={26} />
+            <Bar dataKey="clicks" fill="var(--accent)" radius={[4, 4, 0, 0]} maxBarSize={22} />
           </BarChart>
         </ResponsiveContainer>
       </div>

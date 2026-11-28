@@ -16,11 +16,11 @@ export function SnippetBox({ endpoint }: { endpoint: string }) {
   const code = snippetFor(endpoint);
   return (
     <div className="relative">
-      <pre className="overflow-x-auto rounded-xl border border-line bg-[#0b0b12] p-4 pr-24 font-mono text-xs text-[#ffd23d] shadow-[inset_0_0_30px_rgb(255_122_26/0.08)]" data-testid="snippet">
+      <pre className="overflow-x-auto rounded-lg border border-line bg-[#0f1014] p-4 pr-24 font-mono text-xs leading-relaxed text-[#d4d6dd]" data-testid="snippet">
         {code}
       </pre>
       <Button
-        className="absolute right-2 top-2" variant="primary"
+        className="absolute right-2 top-2" size="sm"
         onClick={() => {
           void navigator.clipboard?.writeText(code).then(() => {
             setCopied(true);
@@ -70,29 +70,27 @@ export function SnippetTab({ publicUrl }: { publicUrl: string }) {
 
   return (
     <div className="mx-auto grid max-w-3xl gap-5">
-      <div className="rise pt-2 pb-1">
-        <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-accent">Mission briefing</p>
-        <h1 className="mt-1 font-display text-3xl font-bold text-ink sm:text-4xl">
-          Connect your <span className="text-thermal">store</span>
-        </h1>
+      <div className="rise pb-1">
+        <h1 className="text-xl font-semibold tracking-tight text-ink">Install the tracker</h1>
+        <p className="mt-1 text-sm text-ink-3">Add one snippet to each Shopify theme to start collecting clicks and scroll depth on product pages.</p>
       </div>
       <Card title="1. Paste this into your Shopify theme">
         <div className="space-y-3 px-4 py-4 text-sm text-ink-2">
           <label className="block">
-            <span className="mb-1.5 block font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] text-ink-3">Collector URL (change this when you use a tunnel or deploy)</span>
+            <span className="mb-1.5 block text-[12px] font-medium text-ink-3">Collector URL</span>
             <input
               value={endpoint}
               onChange={(e) => save(e.target.value)}
-              className="min-h-10 w-full rounded-xl border border-line-strong bg-panel px-3.5 font-mono text-sm text-ink transition focus:border-accent focus:outline-none"
+              className="min-h-10 w-full rounded-lg border border-line-strong bg-panel px-3 font-mono text-sm text-ink transition focus:border-accent focus:outline-none"
               spellCheck={false}
             />
           </label>
           <SnippetBox endpoint={endpoint} />
-          <ol className="list-decimal space-y-1.5 pl-5 marker:font-display marker:text-accent">
+          <ol className="list-decimal space-y-1.5 pl-5 marker:text-ink-3">
             <li>Shopify admin → Online Store → Themes → ⋯ on your theme → <b>Edit code</b> (use a duplicate theme for testing).</li>
             <li>
-              Open <code className="rounded-md bg-surface px-1.5 py-0.5 font-mono text-[12px] text-accent">layout/theme.liquid</code> and paste the tag just before{" "}
-              <code className="rounded-md bg-surface px-1.5 py-0.5 font-mono text-[12px] text-accent">&lt;/head&gt;</code>. It only tracks <code>/products/…</code> pages.
+              Open <code className="rounded-md bg-surface px-1.5 py-0.5 font-mono text-[12px] text-ink">layout/theme.liquid</code> and paste the tag just before{" "}
+              <code className="rounded-md bg-surface px-1.5 py-0.5 font-mono text-[12px] text-ink">&lt;/head&gt;</code>. It only tracks <code>/products/…</code> pages.
             </li>
             <li>Preview the theme, open a product page, click around. Clicks show up here within ~3 seconds.</li>
           </ol>
@@ -115,16 +113,16 @@ export function SnippetTab({ publicUrl }: { publicUrl: string }) {
       <Card title="Optional attributes">
         <ul className="space-y-1.5 px-4 py-4 text-sm text-ink-2">
           <li>
-            <code className="rounded-md bg-surface px-1.5 py-0.5 font-mono text-[12px] text-accent">data-all-pages="true"</code>: also track non-product pages.
+            <code className="rounded-md bg-surface px-1.5 py-0.5 font-mono text-[12px] text-ink">data-all-pages="true"</code>: also track non-product pages.
           </li>
           <li>
-            <code className="rounded-md bg-surface px-1.5 py-0.5 font-mono text-[12px] text-accent">data-heatmap-label="…"</code> on any element: give it a friendly name.
+            <code className="rounded-md bg-surface px-1.5 py-0.5 font-mono text-[12px] text-ink">data-heatmap-label="…"</code> on any element: give it a friendly name.
           </li>
           <li>
-            <code className="rounded-md bg-surface px-1.5 py-0.5 font-mono text-[12px] text-accent">data-heatmap-atc</code> on a custom button: count it as add-to-cart.
+            <code className="rounded-md bg-surface px-1.5 py-0.5 font-mono text-[12px] text-ink">data-heatmap-atc</code> on a custom button: count it as add-to-cart.
           </li>
           <li>
-            <code className="rounded-md bg-surface px-1.5 py-0.5 font-mono text-[12px] text-accent">window.HEATMAP_OPTOUT = true</code>: disable tracking (e.g. until cookie consent).
+            <code className="rounded-md bg-surface px-1.5 py-0.5 font-mono text-[12px] text-ink">window.HEATMAP_OPTOUT = true</code>: disable tracking (e.g. until cookie consent).
           </li>
         </ul>
       </Card>

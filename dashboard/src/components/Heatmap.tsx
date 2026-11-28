@@ -140,7 +140,7 @@ export function Heatmap({ data, stats, layers, highlight, onHover }: Props) {
     <div ref={outer} className="relative flex justify-center">
       <div
         ref={box}
-        className="relative overflow-y-auto overflow-x-hidden rounded-xl border border-line-strong bg-surface shadow-[0_30px_80px_-30px_rgb(0_0_0/0.6)]"
+        className="relative overflow-y-auto overflow-x-hidden rounded-lg border border-line-strong bg-surface shadow-[var(--shadow-lg)]"
         style={{ width: dispW + 2, height: boxH }}
         onMouseMove={onMove}
         onMouseLeave={() => {
@@ -156,17 +156,12 @@ export function Heatmap({ data, stats, layers, highlight, onHover }: Props) {
       >
         {/* Floating layer for position:fixed elements */}
         <div className="pointer-events-none sticky top-0 z-20 h-0">
-          {layers.clicks && (
-            <div className="absolute left-0 top-0 overflow-hidden" style={{ width: dispW, height: boxH }} aria-hidden>
-              <div className="scanline" />
-            </div>
-          )}
           <div className="absolute left-0 top-0" style={{ width: dispW, height: boxH }}>
             {layers.clicks &&
               fixedEls.map((e) => (
                 <div
                   key={e.selector}
-                  className="absolute rounded border border-dashed border-accent/80"
+                  className="absolute rounded border border-dashed border-accent/40"
                   style={{ left: e.rect!.x * scale, top: mapFixedY(e.rect!.y), width: e.rect!.w * scale, height: e.rect!.h * scale }}
                 >
                   <span className="absolute -top-5 left-0 whitespace-nowrap rounded-full bg-black/80 px-2 font-mono text-[10px] leading-4 text-white">
@@ -178,7 +173,7 @@ export function Heatmap({ data, stats, layers, highlight, onHover }: Props) {
             <canvas ref={fixedMarks} className="absolute inset-0 h-full w-full" />
             {highlighted?.fixed && (
               <div
-                className="absolute rounded-md ring-2 ring-accent shadow-[0_0_0_4px_rgb(255_122_26/0.25),0_0_30px_rgb(255_122_26/0.6)]"
+                className="absolute rounded-md ring-2 ring-accent shadow-[0_0_0_4px_var(--ring)]"
                 style={{ left: highlighted.rect!.x * scale, top: mapFixedY(highlighted.rect!.y), width: highlighted.rect!.w * scale, height: highlighted.rect!.h * scale }}
               />
             )}
@@ -212,7 +207,7 @@ export function Heatmap({ data, stats, layers, highlight, onHover }: Props) {
           })}
           {highlighted && !highlighted.fixed && (
             <div
-              className="pointer-events-none absolute rounded-md ring-2 ring-accent shadow-[0_0_0_4px_rgb(255_122_26/0.25),0_0_30px_rgb(255_122_26/0.6)]"
+              className="pointer-events-none absolute rounded-md ring-2 ring-accent shadow-[0_0_0_4px_var(--ring)]"
               style={{ left: highlighted.rect!.x * scale, top: highlighted.rect!.y * scale, width: highlighted.rect!.w * scale, height: highlighted.rect!.h * scale }}
             />
           )}
@@ -222,11 +217,10 @@ export function Heatmap({ data, stats, layers, highlight, onHover }: Props) {
       {hover && (
         <div
           role="tooltip"
-          className="glass pointer-events-none absolute z-30 w-64 overflow-hidden rounded-2xl bg-[var(--panel-solid)] p-3.5 text-sm shadow-[var(--glow)]"
+          className="pointer-events-none absolute z-30 w-64 overflow-hidden rounded-xl border border-line bg-[var(--panel-solid)] p-3.5 text-sm shadow-[var(--shadow-lg)]"
           style={{ left: Math.min(Math.max(8, hover.x + 14), Math.max(8, width - 250)), top: hover.y + 14 }}
         >
-          <span className="bg-hot absolute inset-x-0 top-0 h-[3px]" aria-hidden />
-          <p className="truncate font-display text-[13px] font-semibold text-ink">{hover.el.label || "Unlabelled element"}</p>
+          <p className="truncate text-[13px] font-semibold text-ink">{hover.el.label || "Unlabelled element"}</p>
           <dl className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-0.5 text-ink-2">
             <dt>Clicks</dt>
             <dd className="tabular text-right text-ink">{fmtInt(hover.el.clicks)}</dd>
@@ -237,7 +231,7 @@ export function Heatmap({ data, stats, layers, highlight, onHover }: Props) {
             <dt>Clicks / session</dt>
             <dd className="tabular text-right text-ink">{(hover.el.clicks / Math.max(1, hover.el.sessions)).toFixed(2)}</dd>
           </dl>
-          <p className="mt-2 truncate rounded-md bg-surface px-1.5 py-0.5 font-mono text-[10px] text-accent">{hover.el.selector}</p>
+          <p className="mt-2 truncate rounded-md bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink-3">{hover.el.selector}</p>
           {hover.pinned && <p className="mt-1 text-[11px] text-ink-3">Click elsewhere to unpin</p>}
         </div>
       )}
