@@ -75,9 +75,9 @@ export function buildInsights(input: InsightInput): InsightsResponse {
     add({
       id: "low-data",
       level: "info",
-      title: "Abhi data bahut kam hai",
-      evidence: `Is page par sirf ${s.sessions} sessions (${device}).`,
-      fix: "100+ sessions ke baad pointers bharosemand honge. Tab tak koi bada badlav mat karo.",
+      title: "Not enough data yet",
+      evidence: `Only ${s.sessions} sessions on this page (${device}).`,
+      fix: "Recommendations become reliable after about 100 sessions. Hold off on major changes until then.",
     });
     return base;
   }
@@ -85,9 +85,9 @@ export function buildInsights(input: InsightInput): InsightsResponse {
     add({
       id: "some-data",
       level: "info",
-      title: "Data thoda kam hai, pointers ko andaza samjho",
-      evidence: `${s.sessions} sessions. 100+ hone par zyada pakke nateeje.`,
-      fix: "Neeche ke pointers dhyan mein rakho, lekin bade badlav se pehle thoda aur data aane do.",
+      title: "Limited data: treat these as early signals",
+      evidence: `${s.sessions} sessions so far. Results firm up after 100+.`,
+      fix: "Keep the recommendations below in mind, but collect more data before making major changes.",
     });
   }
 
@@ -104,17 +104,17 @@ export function buildInsights(input: InsightInput): InsightsResponse {
       add({
         id: "atc-below-store",
         level: "high",
-        title: "ATC rate store average se kaafi kam hai",
-        evidence: `Is page par ${pct(s.atcRate)} vs store average ${pct(storeAtcRate)} (${device}).`,
-        fix: "Neeche ke laal/narangi pointers is page ke liye sabse zaroori hain. Store ke sabse achhe page ka layout aur offer yahan bhi try karo.",
+        title: "Add-to-cart rate is well below the store average",
+        evidence: `${pct(s.atcRate)} on this page vs ${pct(storeAtcRate)} store average (${device}).`,
+        fix: "Start with the critical and high-priority items below. Try the layout and offer from your best-converting page here.",
       });
     else if (s.atcRate > storeAtcRate * 1.3)
       add({
         id: "atc-above-store",
         level: "good",
-        title: "Ye page store average se behtar convert kar raha hai",
-        evidence: `ATC ${pct(s.atcRate)} vs store average ${pct(storeAtcRate)}.`,
-        fix: "Is page ki pehli screen, offer aur photos ka tareeka baaki pages par bhi try karo.",
+        title: "This page converts better than the store average",
+        evidence: `Add-to-cart ${pct(s.atcRate)} vs ${pct(storeAtcRate)} store average.`,
+        fix: "Reuse this page's above-the-fold layout, offer and photo order on other product pages.",
       });
   }
 
@@ -125,9 +125,9 @@ export function buildInsights(input: InsightInput): InsightsResponse {
     add({
       id: "first-screen-drop",
       level: p25 < 0.3 ? "high" : "medium",
-      title: "Zyada log pehli screen ke baad hi nikal ja rahe hain",
-      evidence: `Sirf ${pct(p25)} visitors page ke 25% tak scroll karte hain, yaani ${pct(1 - p25)} upar ke hisse mein hi ruk jaate hain.`,
-      fix: "Price, offer, 'Add to cart' aur 2-3 trust points (COD, free delivery, easy return) pehli screen mein rakho. Upar ka banner/hero chhota karo aur sabse achhi photo pehle dikhao.",
+      title: "Most visitors leave after the first screen",
+      evidence: `Only ${pct(p25)} of visitors scroll past 25% of the page; ${pct(1 - p25)} never get beyond the top section.`,
+      fix: "Put the price, offer, Add to cart and 2–3 trust points (COD, free delivery, easy returns) above the fold. Shrink the hero banner and lead with your strongest photo.",
     });
 
   // 3. Is the add-to-cart button seen at all?
@@ -143,9 +143,9 @@ export function buildInsights(input: InsightInput): InsightsResponse {
         add({
           id: "atc-not-seen",
           level: seen < 0.4 ? "high" : "medium",
-          title: "Bahut log 'Add to cart' button tak pahunchte hi nahi",
-          evidence: `Button page par ~${Math.round(main.r.y)}px neeche hai; andazan sirf ${pct(seen)} visitors wahan tak scroll karte hain.`,
-          fix: "Neeche chipka hua (sticky) 'Add to cart' bar lagao, ya button ko pehli screen mein le aao.",
+          title: "Many visitors never reach the Add to cart button",
+          evidence: `The button sits ~${Math.round(main.r.y)}px down the page; an estimated ${pct(seen)} of visitors scroll that far.`,
+          fix: "Add a sticky Add to cart bar, or move the button into the first screen.",
           selector: main.selector,
         });
     }
@@ -156,9 +156,9 @@ export function buildInsights(input: InsightInput): InsightsResponse {
         add({
           id: "sticky-atc-works",
           level: "good",
-          title: "Sticky 'Add to cart' bar kaam kar raha hai",
-          evidence: `ATC clicks ka ${pct(stickyClicks / atcClicks)} chipke hue bar se aata hai.`,
-          fix: "Ise rakho. Baaki pages par bhi lagao jahan ye nahi hai.",
+          title: "The sticky Add to cart bar is working",
+          evidence: `${pct(stickyClicks / atcClicks)} of add-to-cart clicks come from the sticky bar.`,
+          fix: "Keep it, and add it to product pages that don't have one yet.",
           selector: sticky[0]!.selector,
         });
     }
@@ -172,9 +172,9 @@ export function buildInsights(input: InsightInput): InsightsResponse {
     add({
       id: "atc-rage",
       level: "high",
-      title: "'Add to cart / Buy now' par log baar-baar daba rahe hain",
-      evidence: `${atcRage} rage clicks (sabse zyada: "${name(worst)}", ${worst.rage}).`,
-      fix: "Button dabate hi loader ya 'Added ✓' dikhao, page/cart ki speed check karo, aur variant na chuna ho to saaf error dikhao.",
+      title: "Visitors are repeatedly tapping Add to cart / Buy now",
+      evidence: `${atcRage} rage clicks (most on "${name(worst)}", ${worst.rage}).`,
+      fix: "Show a loading state or an \"Added ✓\" confirmation on tap, check page and cart speed, and show a clear message when no variant is selected.",
       selector: worst.selector,
     });
   }
@@ -187,9 +187,9 @@ export function buildInsights(input: InsightInput): InsightsResponse {
     add({
       id: "image-dead",
       level: imgDead >= 30 ? "high" : "medium",
-      title: "Photo par tap karne se kuch nahi hota",
-      evidence: `Photos/gallery par ${imgDead} dead clicks. Log photo bada karke dekhna chahte hain.`,
-      fix: "Photo tap karne par full-screen zoom/gallery khule aur swipe kaam kare.",
+      title: "Tapping a product photo does nothing",
+      evidence: `${imgDead} dead clicks on photos and the gallery: visitors want a closer look.`,
+      fix: "Open a full-screen zoomable gallery on tap, with swipe between photos.",
       selector: worst.selector,
     });
   }
@@ -202,9 +202,9 @@ export function buildInsights(input: InsightInput): InsightsResponse {
     add({
       id: "video-dead",
       level: "medium",
-      title: "Video tap karne par nahi chalta",
-      evidence: `Video par ${vidDead} dead clicks.`,
-      fix: "Tap par video play ho, saaf play icon dikhao, ya mute-autoplay rakho.",
+      title: "The video doesn't play on tap",
+      evidence: `${vidDead} dead clicks on the video.`,
+      fix: "Make the video play on tap, show a clear play icon, or use muted autoplay.",
       selector: worst.selector,
     });
   }
@@ -218,11 +218,11 @@ export function buildInsights(input: InsightInput): InsightsResponse {
     add({
       id: "variant-confusion",
       level: "medium",
-      title: "Pack/variant chunne mein confusion",
+      title: "Visitors seem unsure which pack or variant to pick",
       evidence: varDead
-        ? `Options par ${varDead} dead clicks.`
-        : `"${name(worst)}" ek visit mein ${worst.clicksPerSession.toFixed(1)} baar dabaya jaata hai.`,
-      fix: "Har option par final price aur bachat likho, best-value pehle se select rakho, aur select hone par saaf highlight dikhao.",
+        ? `${varDead} dead clicks on the options.`
+        : `"${name(worst)}" is tapped ${worst.clicksPerSession.toFixed(1)} times per visit on average.`,
+      fix: "Show the final price and savings on each option, preselect the best-value option, and clearly highlight the selected one.",
       selector: worst.selector,
     });
   }
@@ -237,16 +237,16 @@ export function buildInsights(input: InsightInput): InsightsResponse {
     add({
       id: `fake-click-${e.selector}`,
       level: e.dead >= 25 ? "high" : "medium",
-      title: `"${name(e)}" clickable lagta hai par tap karne par kuch nahi hota`,
+      title: `"${name(e)}" looks clickable but does nothing`,
       evidence: `${e.dead} dead clicks${e.rage ? `, ${e.rage} rage clicks` : ""}.`,
       fix:
         k === "offer"
-          ? "Tap par batao offer kya hai (popup/expand), ya isse clickable jaisa look hatao."
+          ? "Reveal the offer details on tap (popup or expand), or remove the clickable styling."
           : k === "review"
-            ? "Tap par reviews section par le jao."
+            ? "Scroll to the reviews section on tap."
             : k === "trust"
-              ? "Tap par delivery/COD/return ki details dikhao."
-              : "Log yahan kuch expect kar rahe hain: ise link/option/expand bana do, ya button jaisa look hatao.",
+              ? "Show delivery, COD and return details on tap."
+              : "Visitors expect something here: turn it into a link, option or expandable section, or remove the button-like styling.",
       selector: e.selector,
     });
   }
@@ -258,9 +258,9 @@ export function buildInsights(input: InsightInput): InsightsResponse {
     add({
       id: "wants-reviews",
       level: "medium",
-      title: "Log reviews/ratings dhoondh rahe hain",
-      evidence: `${pct(reviewReach)} visitors ne reviews/stars par tap kiya.`,
-      fix: "Star rating aur 2-3 top reviews (photo ke saath) title ke paas aur ATC se upar dikhao.",
+      title: "Visitors are looking for reviews and ratings",
+      evidence: `${pct(reviewReach)} of visitors tapped reviews or star ratings.`,
+      fix: "Show the star rating and 2–3 top reviews (with photos) near the title, above Add to cart.",
       selector: top(reviews, (e) => e.clicks)!.selector,
     });
 
@@ -271,9 +271,9 @@ export function buildInsights(input: InsightInput): InsightsResponse {
     add({
       id: "wants-trust",
       level: "medium",
-      title: "Delivery/COD/return ki jaankari dhoondhi ja rahi hai",
-      evidence: `${pct(trustReach)} visitors ne iske liye tap kiya.`,
-      fix: "COD, delivery time aur easy return ATC button ke theek neeche icons ke saath likho.",
+      title: "Visitors are looking for delivery, COD and return details",
+      evidence: `${pct(trustReach)} of visitors tapped for this information.`,
+      fix: "List COD, delivery time and easy returns with icons directly below the Add to cart button.",
       selector: top(trust, (e) => e.clicks)!.selector,
     });
 
@@ -284,9 +284,9 @@ export function buildInsights(input: InsightInput): InsightsResponse {
     add({
       id: "qty-down",
       level: "medium",
-      title: "Log quantity kam kar rahe hain",
-      evidence: `${pct(qtyReach)} visitors ne "quantity kam karo" dabaya.`,
-      fix: "Default quantity 1 rakho, ya pack aur quantity ki pricing saaf dikhao.",
+      title: "Visitors are lowering the quantity",
+      evidence: `${pct(qtyReach)} of visitors tapped "decrease quantity".`,
+      fix: "Default the quantity to 1, or make pack and quantity pricing clearer.",
       selector: top(qty, (e) => e.clicks)!.selector,
     });
 
@@ -297,9 +297,9 @@ export function buildInsights(input: InsightInput): InsightsResponse {
     add({
       id: "offer-interest",
       level: "good",
-      title: "Offer par log dhyan de rahe hain",
-      evidence: `${pct(offerReach)} visitors ne offer par tap kiya ("${name(top(offers, (e) => e.clicks)!)}").`,
-      fix: "Is offer ko ATC button ke paas aur bada dikhao, aur checkout tak yaad dilao.",
+      title: "The offer is getting attention",
+      evidence: `${pct(offerReach)} of visitors tapped the offer ("${name(top(offers, (e) => e.clicks)!)}").`,
+      fix: "Make this offer bigger and place it next to Add to cart, and repeat it through checkout.",
       selector: top(offers, (e) => e.clicks)!.selector,
     });
 
@@ -310,9 +310,9 @@ export function buildInsights(input: InsightInput): InsightsResponse {
     add({
       id: "photo-interest",
       level: "low",
-      title: "Photos is page ka sabse bada interest hain",
-      evidence: `${pct(imgClicks / s.clicks)} clicks photos par; sabse zyada "${name(best)}" (${best.clicks}).`,
-      fix: `"${name(best)}" ko pehli photo banao, aur real customer photos ya size/scale dikhane wali photo jodo.`,
+      title: "Photos draw the most interest on this page",
+      evidence: `${pct(imgClicks / s.clicks)} of clicks are on photos; the most-tapped is "${name(best)}" (${best.clicks}).`,
+      fix: `Make "${name(best)}" the first photo, and add real customer photos or a size/scale shot.`,
       selector: best.selector,
     });
   }
@@ -330,9 +330,9 @@ export function buildInsights(input: InsightInput): InsightsResponse {
     add({
       id: "ad-mismatch",
       level: "medium",
-      title: "Ad se aaye log kam Add to cart karte hain",
-      evidence: `Ads: ${pct(P.r)} (${P.n} sessions) vs baaki: ${pct(R.r)} (${R.n} sessions).`,
-      fix: "Ad ka message aur page ki pehli screen same rakho: wahi photo, wahi price/offer, wahi baat.",
+      title: "Ad traffic adds to cart less often than other traffic",
+      evidence: `Ads: ${pct(P.r)} (${P.n} sessions) vs other sources: ${pct(R.r)} (${R.n} sessions).`,
+      fix: "Match the first screen to the ad: same photo, same price and offer, same message.",
     });
 
   // 15. General frustration.
@@ -340,9 +340,9 @@ export function buildInsights(input: InsightInput): InsightsResponse {
     add({
       id: "rage-high",
       level: "medium",
-      title: "Page par frustration zyada hai",
-      evidence: `${pct(s.rageClicks / s.clicks)} clicks rage clicks hain (${s.rageClicks}).`,
-      fix: "Heatmap par 'Rage + dead' layer on karo aur laal gol ghere wale elements pehle theek karo.",
+      title: "High frustration on this page",
+      evidence: `${pct(s.rageClicks / s.clicks)} of clicks are rage clicks (${s.rageClicks}).`,
+      fix: "Switch the heatmap to the Rage + dead layer and fix the circled elements first.",
     });
 
   // 16. Bottom half rarely seen.
@@ -350,18 +350,18 @@ export function buildInsights(input: InsightInput): InsightsResponse {
     add({
       id: "bottom-unseen",
       level: "low",
-      title: "Page ka neeche ka aadha hissa bahut kam log dekhte hain",
-      evidence: `Sirf ${pct(p50)} visitors page ke beech (50%) tak pahunchte hain.`,
-      fix: "Reviews, guarantee aur FAQ jaisi zaroori cheezein upar laao; lambi description chhoti karo.",
+      title: "Few visitors see the bottom half of the page",
+      evidence: `Only ${pct(p50)} of visitors reach the middle (50%) of the page.`,
+      fix: "Move key content such as reviews, guarantees and FAQs higher, and shorten long descriptions.",
     });
 
   if (!out.some((i) => i.level !== "info"))
     add({
       id: "all-good",
       level: "good",
-      title: "Koi badi dikkat nahi dikh rahi",
-      evidence: `ATC ${pct(s.atcRate)}, ${s.sessions} sessions, rage/dead clicks kam.`,
-      fix: "Naye offers ya photos test karo aur 'Clicks per day' se asar dekho.",
+      title: "No major issues found",
+      evidence: `Add-to-cart ${pct(s.atcRate)}, ${s.sessions} sessions, low rage and dead clicks.`,
+      fix: "Test new offers or photos and track the impact in Clicks per day.",
     });
 
   out.sort((a, b) => LEVEL_ORDER[a.level] - LEVEL_ORDER[b.level]);
