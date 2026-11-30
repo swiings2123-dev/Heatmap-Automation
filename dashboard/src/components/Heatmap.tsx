@@ -16,6 +16,8 @@ interface Props {
   layers: Layers;
   highlight: string | null;
   onHover: (selector: string | null) => void;
+  /** Fill the parent's height (sticky side panel) instead of sizing to the device viewport. */
+  fill?: boolean;
 }
 
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#e34948";
@@ -25,7 +27,7 @@ const css = (name: string) => getComputedStyle(document.documentElement).getProp
  * clicks on position:fixed elements are drawn in a layer that stays put while you scroll,
  * just like the sticky bar does on a real phone.
  */
-export function Heatmap({ data, stats, layers, highlight, onHover }: Props) {
+export function Heatmap({ data, stats, layers, highlight, onHover, fill = false }: Props) {
   const shot = data.screenshot!;
   const outer = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -34,12 +36,16 @@ export function Heatmap({ data, stats, layers, highlight, onHover }: Props) {
   const fixedHeat = useRef<HTMLCanvasElement>(null);
   const fixedMarks = useRef<HTMLCanvasElement>(null);
   const [width, setWidth] = useState(0);
+  const [availH, setAvailH] = useState(0);
   const [winH, setWinH] = useState(window.innerHeight);
   const [hover, setHover] = useState<{ el: HotElement; x: number; y: number; pinned?: boolean } | null>(null);
   const [loadedSrc, setLoadedSrc] = useState("");
 
   useLayoutEffect(() => {
-    const ro = new ResizeObserver(() => setWidth(outer.current?.clientWidth ?? 0));
+    const ro = new ResizeObserver(() => {
+      setWidth(outer.current?.clientWidth ?? 0);
+      setAvailH(outer.current?.clientHeight ?? 0);
+    });
     if (outer.current) ro.observe(outer.current);
     const onResize = () => setWinH(window.innerHeight);
     window.addEventListener("resize", onResize);
@@ -54,7 +60,9 @@ export function Heatmap({ data, stats, layers, highlight, onHover }: Props) {
   const scale = dispW / shot.width;
   const dispH = Math.round(shot.height * scale);
   const vh = shot.viewport.h;
-  const boxH = Math.round(Math.min(vh * scale, Math.max(420, winH - 190), dispH));
+  // In the sticky panel the box takes all the height it's given (the whole viewer stays on screen);
+  // otherwise it shows about one device screen at a time.
+  const boxH = Math.round(fill && availH > 200 ? Math.min(availH, dispH) : Math.min(vh * scale, Math.max(420, winH - 190), dispH));
   // Fixed elements: top-anchored stay at the top, bottom-anchored stick to the bottom of the box.
   const mapFixedY = useMemo(() => (y: number) => (y < vh / 2 ? y * scale : boxH - (vh - y) * scale), [vh, scale, boxH]);
   const totalClicks = data.total || 1;
@@ -137,7 +145,7 @@ export function Heatmap({ data, stats, layers, highlight, onHover }: Props) {
   const bands = stats && layers.scroll ? stats.scroll : [];
 
   return (
-    <div ref={outer} className="relative flex justify-center">
+    <div ref={outer} className={`relative flex justify-center ${fill ? "min-h-0 flex-1" : ""}`}>
       <div
         ref={box}
         className="relative overflow-y-auto overflow-x-hidden rounded-lg border border-line-strong bg-surface shadow-[var(--shadow-lg)]"

@@ -46,7 +46,7 @@ export const StatTiles = memo(function StatTiles({ s, prev }: { s: StatsResponse
   // Too little traffic in the previous window (e.g. tracking started recently): no comparison.
   const p = prev && prev.sessions >= 30 ? prev : undefined;
   return (
-    <div className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6" data-testid="stat-tiles">
+    <div className="grid min-w-0 grid-cols-2 gap-3 @md:grid-cols-3 @6xl:grid-cols-6" data-testid="stat-tiles">
       <Tile i={0} label="Visitors" value={fmtInt(s.visitors)} sub={`${fmtInt(s.sessions)} sessions`} delta={<Delta now={s.visitors} prev={p?.visitors} kind="count" />} />
       <Tile i={1} label="Clicks" value={fmtInt(s.clicks)} delta={<Delta now={s.clicks} prev={p?.clicks} kind="count" />} />
       <Tile i={2} label="Clicks per visitor" value={fmtDec(s.clicksPerVisitor, 1)} delta={<Delta now={s.clicksPerVisitor} prev={p?.clicksPerVisitor} kind="count" />} />
