@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ActivityItem, ActivityResponse, Device, HeatmapResponse, InsightsResponse, PageInfo, StatsResponse } from "../../shared/types";
 import { Heatmap, type Layers } from "./components/Heatmap";
+import { ExportMenu } from "./components/Export";
 import { InsightsPanel } from "./components/Insights";
 import { ClicksChart, Frustration, ScrollFunnel, StatTiles, TopElements } from "./components/Panels";
 import { SnippetBox, SnippetTab } from "./components/Snippet";
@@ -102,6 +103,21 @@ export function App() {
   const [busy, setBusy] = useState<string | null>(null);
   const onAuth = useCallback(() => setNeedToken(true), []);
   const [theme, setTheme] = useTheme();
+  // The heatmap panel sticks below the top bar on wide screens; track that bar's height and the breakpoint.
+  const headerRef = useRef<HTMLElement>(null);
+  const [hdrH, setHdrH] = useState(120);
+  const [wide, setWide] = useState(() => window.matchMedia("(min-width: 1024px)").matches);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const onMq = () => setWide(mq.matches);
+    mq.addEventListener("change", onMq);
+    const ro = new ResizeObserver(() => setHdrH(headerRef.current?.offsetHeight ?? 120));
+    if (headerRef.current) ro.observe(headerRef.current);
+    return () => {
+      mq.removeEventListener("change", onMq);
+      ro.disconnect();
+    };
+  }, []);
 
   useEffect(() => {
     api<AppConfig>("/api/config").then(setConfig, () => setConfig({ publicUrl: location.origin, production: false, authRequired: false, demo: false }));
@@ -285,7 +301,7 @@ export function App() {
 
       <div className="min-w-0">
         {/* ── Top bar ── */}
-        <header className="sticky top-0 z-40 border-b border-line bg-[var(--bg)]/85 backdrop-blur-md">
+        <header ref={headerRef} className="sticky top-0 z-40 border-b border-line bg-[var(--bg)]/85 backdrop-blur-md">
           {/* Mobile brand + nav */}
           <div className="flex items-center gap-2 px-4 pt-3 lg:hidden">
             <span className="logo-mark size-7 shrink-0 rounded-lg" aria-hidden />
@@ -371,6 +387,83 @@ export function App() {
             <PagesView pages={pages.data} stores={stores} current={{ store, page }} onOpen={pickPage} />
           ) : (
             <div className="space-y-5">
+              {/* Left: the heatmap stays on screen (sticky, full height) while the analysis on the right scrolls. */}
+              <div
+                className="grid grid-cols-1 gap-5 lg:grid-cols-[var(--hm-col)_minmax(0,1fr)]"
+                style={{ "--hm-col": device === "mobile" ? "440px" : device === "tablet" ? "minmax(0,1fr)" : "minmax(0,1.2fr)" } as React.CSSProperties}
+              >
+                <div className="min-w-0 lg:sticky lg:self-start" style={wide ? { top: hdrH + 16, height: `calc(100vh - ${hdrH + 32}px)` } : undefined}>
+                  <Card
+                    className={wide ? "flex h-full flex-col" : ""}
+                    title="Click heatmap"
+                    subtitle={h?.screenshot ? `Screenshot v${h.screenshot.version} · captured ${fmtDate(h.screenshot.capturedAt)}` : undefined}
+                    right={
+                      h?.screenshot && (
+                        <Button size="sm" onClick={startCapture} disabled={!!capturing} title="Take a fresh screenshot of the live page">
+                          {Icon.refresh}
+                          {capturing ? "Capturing…" : "Re-capture"}
+                        </Button>
+                      )
+                    }
+                  >
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2.5">
+                      <Toggle checked={layers.clicks} onChange={(v) => setLayers({ ...layers, clicks: v })}>
+                        Clicks
+                      </Toggle>
+                      <Toggle checked={layers.frustration} onChange={(v) => setLayers({ ...layers, frustration: v })}>
+                        Rage + dead
+                      </Toggle>
+                      <Toggle checked={layers.scroll} onChange={(v) => setLayers({ ...layers, scroll: v })}>
+                        Scroll
+                      </Toggle>
+                      <Legend frustration={layers.frustration} />
+                    </div>
+                    <div className={`bg-surface/50 p-3 ${wide ? "flex min-h-0 flex-1 flex-col" : ""}`}>
+                      {heat.error && <p className="mb-2 rounded-lg border border-rage/30 bg-rage/10 px-3 py-2 text-sm text-rage">Couldn't load heatmap: {heat.error}</p>}
+                      {!h ? (
+                        <div className={`skeleton rounded-lg ${wide ? "flex-1" : "h-[520px]"}`} />
+                      ) : !h.screenshot ? (
+                        <Empty icon={<span className="pulse-dot size-2.5 rounded-full bg-accent" />} title={`No ${device} screenshot of this page yet`}>
+                          <p>
+                            {h.total > 0 ? `${h.total} clicks are waiting to be drawn. ` : ""}A screenshot of <span className="break-all font-mono text-xs">{pageInfo?.url}</span>{" "}
+                            is taken with a real {device} viewport, then clicks are placed on the exact elements.
+                          </p>
+                          <div className="mt-4 flex flex-col items-center gap-2">
+                            <Button variant="primary" onClick={startCapture} disabled={!!capturing} data-testid="capture-btn">
+                              {autoRunning ? "Taking screenshot automatically… (10–40 s)" : capturing ? "Capturing… (10–40 s)" : "Capture screenshot"}
+                            </Button>
+                            {capture?.status === "error" && <p className="text-rage">Capture failed: {capture.errors.join("; ")}</p>}
+                          </div>
+                        </Empty>
+                      ) : (
+                        <>
+                          {h.total === 0 && (
+                            <div className="mb-3 rounded-lg border border-dashed border-line-strong bg-panel px-4 py-3 text-sm text-ink-2">
+                              <p className="mb-2 font-medium text-ink">No {device} clicks in this range yet.</p>
+                              <SnippetBox endpoint={config?.publicUrl ?? location.origin} />
+                              {config?.demo && (
+                                <Button className="mt-2" onClick={seed} disabled={busy === "seed"}>
+                                  {busy === "seed" ? "Generating…" : "Generate fake data"}
+                                </Button>
+                              )}
+                            </div>
+                          )}
+                          {capture?.status === "error" && <p className="mb-2 text-sm text-rage">Capture failed: {capture.errors.join("; ")}</p>}
+                          <Heatmap data={h} stats={s} layers={layers} highlight={highlight} onHover={setHighlight} fill={wide} />
+                        </>
+                      )}
+                    </div>
+                    {h && h.total > 0 && (
+                      <p className="flex flex-wrap items-center gap-x-1.5 border-t border-line px-4 py-2 text-[12px] text-ink-3" data-testid="accuracy">
+                        <span className="tabular font-medium text-ink-2">{h.total.toLocaleString()} clicks</span> · <AccuracyBadge accuracy={h.accuracy} /> {fmtPct(h.accuracy, 0)} pinned to the exact element
+                        {h.fallback > 0 && <> · {h.fallback.toLocaleString()} by page position</>}
+                      </p>
+                    )}
+                  </Card>
+                </div>
+
+                {/* Right: numbers, recommendations, then the detail panels */}
+                <div className="@container min-w-0 space-y-5">
               {/* Page header */}
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div className="min-w-0">
@@ -386,26 +479,25 @@ export function App() {
                     )}
                   </h1>
                 </div>
-                <p className="text-[12px] text-ink-3">
-                  {DEVICE_LABEL[device]} · {preset === "today" ? "Today" : preset === "7d" ? "Last 7 days" : "Last 30 days"}
-                  {source ? ` · ${source}` : ""} · compared with the previous period
-                </p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <p className="text-[12px] text-ink-3">
+                    {DEVICE_LABEL[device]} · {preset === "today" ? "Today" : preset === "7d" ? "Last 7 days" : "Last 30 days"}
+                    {source ? ` · ${source}` : ""} · vs previous period
+                  </p>
+                  <ExportMenu />
+                </div>
               </div>
 
-              {stats.error && <p className="rounded-lg border border-rage/30 bg-rage/10 px-3 py-2 text-sm text-rage">Couldn't load stats: {stats.error}</p>}
-              {s ? (
-                <StatTiles s={s} prev={prevStats.data} />
-              ) : (
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-                  {[0, 1, 2, 3, 4, 5].map((i) => (
-                    <div key={i} className="skeleton h-[86px] rounded-xl" />
-                  ))}
-                </div>
-              )}
-
-              <div className="grid grid-flow-row-dense grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_360px] min-[90rem]:grid-cols-[340px_minmax(0,1fr)_360px]">
-                {/* CRO pointers: left of the screenshot on wide screens, below it on smaller ones. */}
-                <div className="order-2 min-w-0 self-start lg:col-span-2 min-[90rem]:sticky min-[90rem]:top-[124px] min-[90rem]:order-1 min-[90rem]:col-span-1 min-[90rem]:max-h-[calc(100vh-140px)] min-[90rem]:overflow-y-auto">
+                  {stats.error && <p className="rounded-lg border border-rage/30 bg-rage/10 px-3 py-2 text-sm text-rage">Couldn't load stats: {stats.error}</p>}
+                  {s ? (
+                    <StatTiles s={s} prev={prevStats.data} />
+                  ) : (
+                    <div className="grid grid-cols-2 gap-3 @md:grid-cols-3">
+                      {[0, 1, 2, 3, 4, 5].map((i) => (
+                        <div key={i} className="skeleton h-[86px] rounded-xl" />
+                      ))}
+                    </div>
+                  )}
                   <InsightsPanel
                     data={insights.data}
                     error={insights.error}
@@ -413,87 +505,17 @@ export function App() {
                     locatable={new Set((h?.elements ?? []).filter((e) => e.rect).map((e) => e.selector))}
                     onShow={setHighlight}
                   />
-                </div>
-                <Card
-                  className="order-1 min-[90rem]:order-2"
-                  title="Click heatmap"
-                  subtitle={h?.screenshot ? `Screenshot v${h.screenshot.version} · captured ${fmtDate(h.screenshot.capturedAt)}` : undefined}
-                  right={
-                    h?.screenshot && (
-                      <Button size="sm" onClick={startCapture} disabled={!!capturing} title="Take a fresh screenshot of the live page">
-                        {Icon.refresh}
-                        {capturing ? "Capturing…" : "Re-capture"}
-                      </Button>
-                    )
-                  }
-                >
-                  <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-line px-4 py-2.5">
-                    <Toggle checked={layers.clicks} onChange={(v) => setLayers({ ...layers, clicks: v })}>
-                      Clicks
-                    </Toggle>
-                    <Toggle checked={layers.frustration} onChange={(v) => setLayers({ ...layers, frustration: v })}>
-                      Rage + dead
-                    </Toggle>
-                    <Toggle checked={layers.scroll} onChange={(v) => setLayers({ ...layers, scroll: v })}>
-                      Scroll depth
-                    </Toggle>
-                    <Legend frustration={layers.frustration} />
-                  </div>
-                  <div className="bg-surface/50 p-4">
-                    {heat.error && <p className="mb-2 rounded-lg border border-rage/30 bg-rage/10 px-3 py-2 text-sm text-rage">Couldn't load heatmap: {heat.error}</p>}
-                    {!h ? (
-                      <div className="skeleton h-[520px] rounded-lg" />
-                    ) : !h.screenshot ? (
-                      <Empty icon={<span className="pulse-dot size-2.5 rounded-full bg-accent" />} title={`No ${device} screenshot of this page yet`}>
-                        <p>
-                          {h.total > 0 ? `${h.total} clicks are waiting to be drawn. ` : ""}A screenshot of <span className="break-all font-mono text-xs">{pageInfo?.url}</span>{" "}
-                          is taken with a real {device} viewport, then clicks are placed on the exact elements.
-                        </p>
-                        <div className="mt-4 flex flex-col items-center gap-2">
-                          <Button variant="primary" onClick={startCapture} disabled={!!capturing} data-testid="capture-btn">
-                            {autoRunning ? "Taking screenshot automatically… (10–40 s)" : capturing ? "Capturing… (10–40 s)" : "Capture screenshot"}
-                          </Button>
-                          {capture?.status === "error" && <p className="text-rage">Capture failed: {capture.errors.join("; ")}</p>}
-                        </div>
-                      </Empty>
-                    ) : (
-                      <>
-                        {h.total === 0 && (
-                          <div className="mb-3 rounded-lg border border-dashed border-line-strong bg-panel px-4 py-3 text-sm text-ink-2">
-                            <p className="mb-2 font-medium text-ink">No {device} clicks in this range yet.</p>
-                            <SnippetBox endpoint={config?.publicUrl ?? location.origin} />
-                            {config?.demo && (
-                              <Button className="mt-2" onClick={seed} disabled={busy === "seed"}>
-                                {busy === "seed" ? "Generating…" : "Generate fake data"}
-                              </Button>
-                            )}
-                          </div>
-                        )}
-                        {capture?.status === "error" && <p className="mb-2 text-sm text-rage">Capture failed: {capture.errors.join("; ")}</p>}
-                        <Heatmap data={h} stats={s} layers={layers} highlight={highlight} onHover={setHighlight} />
-                      </>
-                    )}
-                  </div>
-                  {h && h.total > 0 && (
-                    <p className="flex flex-wrap items-center gap-x-1.5 border-t border-line px-4 py-2.5 text-[12px] text-ink-3" data-testid="accuracy">
-                      <span className="tabular font-medium text-ink-2">{h.total.toLocaleString()} clicks</span> · <AccuracyBadge accuracy={h.accuracy} /> {fmtPct(h.accuracy, 0)} pinned to the exact element
-                      {h.fallback > 0 && <> · {h.fallback.toLocaleString()} estimated from page position (element not in this screenshot)</>}
-                    </p>
-                  )}
-                </Card>
-
-                <aside className="order-3 grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-5">
                   {s ? (
-                    <>
+                    <div className="grid grid-cols-1 items-start gap-5 @3xl:grid-cols-2">
                       <Frustration s={s} highlight={highlight} onHover={setHighlight} />
                       <TopElements s={s} highlight={highlight} onHover={setHighlight} />
                       <ScrollFunnel s={s} />
                       <ClicksChart s={s} />
-                    </>
+                    </div>
                   ) : (
                     <div className="skeleton h-64 rounded-xl" />
                   )}
-                </aside>
+                </div>
               </div>
             </div>
           )}
@@ -570,6 +592,7 @@ function PagesView({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <ExportMenu />
           {stores.length > 1 && (
             <Segmented
               label="Store"

@@ -9,6 +9,8 @@ import type {
   ElementCount,
   EventFilter,
   FallbackBin,
+  ReportCounts,
+  ReportData,
   ScreenshotRow,
   StatsOptions,
   Storage,
@@ -388,6 +390,35 @@ export class SqliteStorage implements Storage {
       perDay,
       sources,
     };
+  }
+
+  async exportReport(from: number, to: number, tzOffset: number, atcLabels: string[]): Promise<ReportData> {
+    const { atc, atcParams } = this.atcCondition(atcLabels);
+    const counts = `COALESCE(SUM(type = 'click'), 0) AS clicks,
+           COALESCE(SUM(is_rage), 0) AS rage,
+           COALESCE(SUM(is_dead), 0) AS dead,
+           COUNT(DISTINCT session_id) AS sessions,
+           COUNT(DISTINCT visitor_id) AS visitors,
+           COUNT(DISTINCT CASE WHEN type = 'click' AND ${atc} THEN session_id END) AS atcSessions`;
+    const params = { from, to, off: tzOffset * 60_000, ...atcParams };
+    const byDay = (
+      this.db
+        .prepare(
+          `SELECT store, CAST((ts - @off) / ${DAY} AS INTEGER) AS d, ${counts}
+           FROM events WHERE ts >= @from AND ts < @to GROUP BY store, d ORDER BY d, store`,
+        )
+        .all(params) as (ReportCounts & { store: string; d: number })[]
+    ).map(({ d, ...r }) => ({ ...r, day: new Date(d * DAY).toISOString().slice(0, 10) }));
+    const byPage = this.db
+      .prepare(
+        `SELECT store, handle, device, ${counts}
+         FROM events WHERE ts >= @from AND ts < @to GROUP BY store, handle, device ORDER BY clicks DESC`,
+      )
+      .all(params) as ReportData["byPage"];
+    const byStore = this.db
+      .prepare(`SELECT store, ${counts} FROM events WHERE ts >= @from AND ts < @to GROUP BY store ORDER BY clicks DESC`)
+      .all(params) as ReportData["byStore"];
+    return { byDay, byPage, byStore };
   }
 
   async recentSelectors(store: string, handle: string, device: Device, since: number, limit: number): Promise<string[]> {

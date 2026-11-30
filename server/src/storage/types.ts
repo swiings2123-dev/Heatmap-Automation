@@ -70,6 +70,24 @@ export interface StatsOptions {
   tzOffset: number;
 }
 
+/** Counts for one group in the Excel report (a store's day, or a page+device). */
+export interface ReportCounts {
+  clicks: number;
+  rage: number;
+  dead: number;
+  sessions: number;
+  visitors: number;
+  atcSessions: number;
+}
+export interface ReportData {
+  /** one row per store per local day that had events */
+  byDay: (ReportCounts & { store: string; day: string })[];
+  /** one row per store + page + device */
+  byPage: (ReportCounts & { store: string; handle: string; device: Device })[];
+  /** one row per store (distinct sessions/visitors can't be summed from the rows above) */
+  byStore: (ReportCounts & { store: string })[];
+}
+
 export interface Storage {
   /** Validate-before-call: inserts one tracker batch, upserting page + session rows. Returns events stored. */
   insertEvents(batch: WireBatch, receivedAt: number): Promise<number>;
@@ -99,6 +117,8 @@ export interface Storage {
   lastEventTs(): Promise<number>;
   /** Id of the newest CLICK event for a page+device (0 if none). A cheap "anything new?" check for live dashboards. */
   latestEventId(store: string, handle: string, device: Device): Promise<number>;
+  /** All stores' clicks / rage / dead / sessions for [from, to), grouped for the Excel report. */
+  exportReport(from: number, to: number, tzOffset: number, atcLabels: string[]): Promise<ReportData>;
   /** Devices that have any events for a page. */
   devicesForPage(store: string, handle: string): Promise<Device[]>;
 

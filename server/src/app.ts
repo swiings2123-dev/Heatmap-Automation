@@ -13,6 +13,8 @@ import { checkPageHtml } from "./check";
 import { demoImageSvg, demoPageHtml } from "./demo";
 import { importTarget } from "./lib/import";
 import { buildInsights } from "./lib/insights";
+import { reportSheets } from "./lib/report";
+import { buildXlsx } from "./lib/xlsx";
 import { resolvePoints } from "./lib/resolve";
 import { seedPage } from "./lib/seed";
 import { parseBatch } from "./lib/validate";
@@ -279,6 +281,36 @@ export async function buildApp({ cfg, storage, runner, logger }: AppDeps) {
         bySource,
         layout: layout ? { pageHeight: layout.height, viewportH: layout.viewport.h, elements: layout.elements } : null,
       });
+    });
+
+    // Excel download: clicks / rage / dead / sessions for all stores (Summary, Daily, Pages sheets).
+    api.get("/api/report.xlsx", async (req, reply) => {
+      const q = z
+        .object({
+          range: z.enum(["today", "7d", "30d"]),
+          from: z.coerce.number().int().nonnegative(),
+          to: z.coerce.number().int().positive(),
+          tz: z.coerce.number().int().min(-900).max(900).default(0),
+        })
+        .safeParse(req.query);
+      if (!q.success || q.data.to <= q.data.from) return reply.code(400).send({ error: q.success ? "bad range" : q.error.issues[0]?.message });
+      const { range, from, to, tz } = q.data;
+      const local = (ms: number) => new Date(ms - tz * 60_000).toISOString();
+      const data = await storage.exportReport(from, to, tz, cfg.atcLabels);
+      const xlsx = buildXlsx(
+        reportSheets(data, {
+          range,
+          fromLabel: local(from).slice(0, 10),
+          toLabel: local(Math.min(to, Date.now())).slice(0, 10),
+          generatedLabel: local(Date.now()).slice(0, 16).replace("T", " "),
+        }),
+      );
+      const name = `heatmap-report-${range}-${local(Date.now()).slice(0, 10)}.xlsx`;
+      return reply
+        .header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        .header("Content-Disposition", `attachment; filename="${name}"`)
+        .header("Cache-Control", "no-store")
+        .send(xlsx);
     });
 
     api.get("/api/screenshots/:file", async (req, reply) => {
