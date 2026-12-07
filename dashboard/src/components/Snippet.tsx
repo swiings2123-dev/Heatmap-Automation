@@ -3,11 +3,11 @@ import { Button, Card } from "./ui";
 
 const KEY = "hm_endpoint";
 
-/** Theme snippet: loads the tracker on product pages only (same as what's installed on the stores). */
+/** Theme snippet: loads the tracker on product pages and the home page. */
 export function snippetFor(endpoint: string) {
   const base = endpoint.replace(/\/+$/, "");
   return `<script>
-(function(){if(location.pathname.indexOf("/products/")<0)return;var e="${base}";window.HEATMAP_ENDPOINT=e;var s=document.createElement("script");s.src=e+"/tracker.js";s.async=true;document.head.appendChild(s)})();
+(function(){var p=location.pathname;if(p!=="/"&&p.indexOf("/products/")<0)return;var e="${base}";window.HEATMAP_ENDPOINT=e;var s=document.createElement("script");s.src=e+"/tracker.js";s.async=true;document.head.appendChild(s)})();
 </script>`;
 }
 
@@ -90,7 +90,7 @@ export function SnippetTab({ publicUrl }: { publicUrl: string }) {
             <li>Shopify admin → Online Store → Themes → ⋯ on your theme → <b>Edit code</b> (use a duplicate theme for testing).</li>
             <li>
               Open <code className="rounded-md bg-surface px-1.5 py-0.5 font-mono text-[12px] text-ink">layout/theme.liquid</code> and paste the tag just before{" "}
-              <code className="rounded-md bg-surface px-1.5 py-0.5 font-mono text-[12px] text-ink">&lt;/head&gt;</code>. It only tracks <code>/products/…</code> pages.
+              <code className="rounded-md bg-surface px-1.5 py-0.5 font-mono text-[12px] text-ink">&lt;/head&gt;</code>. It tracks product pages (<code>/products/…</code>) and the home page.
             </li>
             <li>Preview the theme, open a product page, click around. Clicks show up here within ~3 seconds.</li>
           </ol>
@@ -113,7 +113,7 @@ export function SnippetTab({ publicUrl }: { publicUrl: string }) {
       <Card title="Optional attributes">
         <ul className="space-y-1.5 px-4 py-4 text-sm text-ink-2">
           <li>
-            <code className="rounded-md bg-surface px-1.5 py-0.5 font-mono text-[12px] text-ink">data-all-pages="true"</code>: also track non-product pages.
+            <code className="rounded-md bg-surface px-1.5 py-0.5 font-mono text-[12px] text-ink">data-all-pages="true"</code>: also track every other page (collections, cart, blog…).
           </li>
           <li>
             <code className="rounded-md bg-surface px-1.5 py-0.5 font-mono text-[12px] text-ink">data-heatmap-label="…"</code> on any element: give it a friendly name.

@@ -1,4 +1,4 @@
-import type { InsightLevel, InsightsResponse } from "../../../shared/types";
+import type { Insight, InsightLevel, InsightsResponse } from "../../../shared/types";
 import { fmtPct } from "../lib/format";
 import { Badge, Card, Icon } from "./ui";
 
@@ -25,7 +25,8 @@ export function InsightsPanel({
   locatable: Set<string>;
   onShow: (selector: string | null) => void;
 }) {
-  const counts = data ? data.insights.reduce((m, i) => ((m[i.level] = (m[i.level] ?? 0) + 1), m), {} as Partial<Record<InsightLevel, number>>) : {};
+  // Header counts cover page-specific items only; store-wide ones are listed separately.
+  const counts = data ? data.insights.filter((i) => i.scope !== "store").reduce((m, i) => ((m[i.level] = (m[i.level] ?? 0) + 1), m), {} as Partial<Record<InsightLevel, number>>) : {};
   return (
     <Card
       title="CRO insights"
@@ -66,45 +67,83 @@ export function InsightsPanel({
               </span>
             </p>
           </div>
-          <ol className="divide-y divide-line" data-testid="insights-list">
-            {data.insights.map((i) => {
-              const lv = LEVEL[i.level];
-              const canShow = !!i.selector && locatable.has(i.selector);
-              const isActive = !!i.selector && active === i.selector;
-              return (
-                <li key={i.id} className={`relative px-4 py-3.5 transition-colors ${isActive ? "bg-accent/[0.06]" : ""}`}>
-                  <span className={`absolute inset-y-3.5 left-0 w-[2px] rounded-r-full ${lv.dot}`} aria-hidden />
-                  <div className="mb-1.5 flex items-center gap-2">
-                    <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${lv.chip}`}>{lv.label}</span>
-                  </div>
-                  <p className="text-[13.5px] font-semibold leading-snug text-ink">{i.title}</p>
-                  <p className="mt-1 text-[12.5px] leading-relaxed text-ink-3">{i.evidence}</p>
-                  <p className="mt-2 rounded-lg border border-line bg-surface px-2.5 py-2 text-[12.5px] leading-relaxed text-ink-2">
-                    <span className="font-semibold text-ink">Recommendation: </span>
-                    {i.fix}
-                  </p>
-                  {i.selector && (
-                    <button
-                      type="button"
-                      disabled={!canShow}
-                      onClick={() => onShow(isActive ? null : i.selector!)}
-                      title={canShow ? "Highlight this element on the heatmap" : "This element isn't on the current screenshot"}
-                      className={`mt-2 inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[12px] font-medium transition-colors ${
-                        isActive ? "border-transparent bg-accent text-[var(--accent-ink)]" : "border-line-strong text-ink-2 hover:bg-surface hover:text-ink"
-                      } disabled:cursor-not-allowed disabled:opacity-40`}
-                    >
-                      {Icon.pin} {isActive ? "Clear highlight" : canShow ? "Show on page" : "Not on screenshot"}
-                    </button>
+          {(() => {
+            const pageList = data.insights.filter((i) => i.scope !== "store");
+            const storeList = data.insights.filter((i) => i.scope === "store");
+            const item = (i: Insight) => <InsightItem key={i.id} i={i} active={active} locatable={locatable} onShow={onShow} />;
+            return (
+              <>
+                {storeList.length > 0 && (
+                  <p className="border-b border-line px-4 pt-3 pb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-3">This page</p>
+                )}
+                <ol className="divide-y divide-line" data-testid="insights-list">
+                  {pageList.map(item)}
+                  {!pageList.length && (
+                    <li className="px-4 py-4 text-[12.5px] leading-relaxed text-ink-3">
+                      Nothing on this page stands out from the rest of the store. The issues below show up on every page, so they're fixed in the theme, not here.
+                    </li>
                   )}
-                </li>
-              );
-            })}
-          </ol>
+                </ol>
+                {storeList.length > 0 && (
+                  <details className="group border-t border-line" open={!pageList.length}>
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 hover:bg-surface">
+                      <span className="min-w-0">
+                        <span className="block text-[13px] font-semibold text-ink">Store-wide: fix once in the theme ({storeList.length})</span>
+                        <span className="block text-[11.5px] text-ink-3">About the same on every page, so one theme change fixes all of them.</span>
+                      </span>
+                      <span className="shrink-0 text-ink-3 transition-transform group-open:rotate-180" aria-hidden>
+                        ▾
+                      </span>
+                    </summary>
+                    <ol className="divide-y divide-line border-t border-line">{storeList.map(item)}</ol>
+                  </details>
+                )}
+              </>
+            );
+          })()}
           <p className="border-t border-line px-4 py-2.5 text-[11px] leading-relaxed text-ink-3">
             These recommendations are estimates based on click and scroll data. After making a change, compare the add-to-cart rate over the following days.
           </p>
         </>
       )}
     </Card>
+  );
+}
+
+function InsightItem({ i, active, locatable, onShow }: { i: Insight; active: string | null; locatable: Set<string>; onShow: (selector: string | null) => void }) {
+  const lv = LEVEL[i.level];
+  const canShow = !!i.selector && locatable.has(i.selector);
+  const isActive = !!i.selector && active === i.selector;
+  return (
+    <li className={`relative px-4 py-3.5 transition-colors ${isActive ? "bg-accent/[0.06]" : ""}`}>
+      <span className={`absolute inset-y-3.5 left-0 w-[2px] rounded-r-full ${lv.dot}`} aria-hidden />
+      <div className="mb-1.5 flex flex-wrap items-center gap-2">
+        <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${lv.chip}`}>{lv.label}</span>
+        {i.vsStore && (
+          <span className="text-[11.5px] text-ink-3" title="Compared with every page of this store (same device and date range)">
+            vs store: <span className={i.scope === "page" ? "font-semibold text-ink-2" : ""}>{i.vsStore}</span>
+          </span>
+        )}
+      </div>
+      <p className="text-[13.5px] font-semibold leading-snug text-ink">{i.title}</p>
+      <p className="mt-1 text-[12.5px] leading-relaxed text-ink-3">{i.evidence}</p>
+      <p className="mt-2 rounded-lg border border-line bg-surface px-2.5 py-2 text-[12.5px] leading-relaxed text-ink-2">
+        <span className="font-semibold text-ink">Recommendation: </span>
+        {i.fix}
+      </p>
+      {i.selector && (
+        <button
+          type="button"
+          disabled={!canShow}
+          onClick={() => onShow(isActive ? null : i.selector!)}
+          title={canShow ? "Highlight this element on the heatmap" : "This element isn't on the current screenshot"}
+          className={`mt-2 inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[12px] font-medium transition-colors ${
+            isActive ? "border-transparent bg-accent text-[var(--accent-ink)]" : "border-line-strong text-ink-2 hover:bg-surface hover:text-ink"
+          } disabled:cursor-not-allowed disabled:opacity-40`}
+        >
+          {Icon.pin} {isActive ? "Clear highlight" : canShow ? "Show on page" : "Not on screenshot"}
+        </button>
+      )}
+    </li>
   );
 }

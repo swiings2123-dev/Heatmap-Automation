@@ -164,19 +164,8 @@ export function Heatmap({ data, stats, layers, highlight, onHover, fill = false 
       >
         {/* Floating layer for position:fixed elements */}
         <div className="pointer-events-none sticky top-0 z-20 h-0">
+          {/* Sticky elements (header, menus, sticky bars) are outlined only when hovered or highlighted, so labels never cover the heatmap. */}
           <div className="absolute left-0 top-0" style={{ width: dispW, height: boxH }}>
-            {layers.clicks &&
-              fixedEls.map((e) => (
-                <div
-                  key={e.selector}
-                  className="absolute rounded border border-dashed border-accent/40"
-                  style={{ left: e.rect!.x * scale, top: mapFixedY(e.rect!.y), width: e.rect!.w * scale, height: e.rect!.h * scale }}
-                >
-                  <span className="absolute -top-5 left-0 whitespace-nowrap rounded-full bg-black/80 px-2 font-mono text-[10px] leading-4 text-white">
-                    fixed · {e.label}
-                  </span>
-                </div>
-              ))}
             <canvas ref={fixedHeat} className="absolute inset-0 h-full w-full" />
             <canvas ref={fixedMarks} className="absolute inset-0 h-full w-full" />
             {highlighted?.fixed && (
@@ -239,6 +228,7 @@ export function Heatmap({ data, stats, layers, highlight, onHover, fill = false 
             <dt>Clicks / session</dt>
             <dd className="tabular text-right text-ink">{(hover.el.clicks / Math.max(1, hover.el.sessions)).toFixed(2)}</dd>
           </dl>
+          {hover.el.fixed && <p className="mt-2 text-[11px] text-ink-3">Sticky element: stays on screen while visitors scroll.</p>}
           <p className="mt-2 truncate rounded-md bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink-3">{hover.el.selector}</p>
           {hover.pinned && <p className="mt-1 text-[11px] text-ink-3">Click elsewhere to unpin</p>}
         </div>

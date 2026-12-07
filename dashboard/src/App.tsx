@@ -5,7 +5,7 @@ import { ExportMenu } from "./components/Export";
 import { InsightsPanel } from "./components/Insights";
 import { ClicksChart, Frustration, ScrollFunnel, StatTiles, TopElements } from "./components/Panels";
 import { SnippetBox, SnippetTab } from "./components/Snippet";
-import { Button, Card, Empty, Icon, Segmented, Select, ThemeSwitch, Toggle } from "./components/ui";
+import { Badge, Button, Card, Empty, Icon, Segmented, Select, ThemeSwitch, Toggle } from "./components/ui";
 import { AuthError, api, filterParams, setToken, type Filters, type RangePreset } from "./lib/api";
 import { fmtDate, fmtPct } from "./lib/format";
 import { HEAT_STOPS } from "./lib/heat";
@@ -30,6 +30,9 @@ const NAV: { value: Tab; label: string; icon: React.ReactNode }[] = [
   { value: "snippet", label: "Install", icon: Icon.install },
 ];
 const host = (s: string) => s.replace(/^www\./, "");
+/** The tracker files each store's home page under this handle. */
+const HOME = "home";
+const pageName = (handle: string) => (handle === HOME ? "Home page" : handle);
 
 const PREFS = "hm_prefs";
 function loadPrefs(): Partial<Filters> {
@@ -138,7 +141,8 @@ export function App() {
   const stores = [...new Set((pages.data ?? []).map((p) => p.store))];
   // The saved preference wins when it still exists; otherwise fall back to the most recent page.
   const store = stores.includes(storePref) ? storePref : (stores[0] ?? "");
-  const storePages = (pages.data ?? []).filter((p) => p.store === store);
+  // Home page first in the picker, then products as the API orders them.
+  const storePages = (pages.data ?? []).filter((p) => p.store === store).sort((a, b) => Number(b.handle === HOME) - Number(a.handle === HOME));
   const page = storePages.some((p) => p.handle === pagePref) ? pagePref : (storePages[0]?.handle ?? "");
 
   useEffect(() => {
@@ -328,7 +332,7 @@ export function App() {
               <Select label="Page" value={page} onChange={(e) => setPage(e.target.value)} className="w-64" data-testid="page-picker">
                 {storePages.map((p) => (
                   <option key={p.handle} value={p.handle}>
-                    {p.handle} ({p.clicks})
+                    {pageName(p.handle)} ({p.clicks})
                   </option>
                 ))}
               </Select>
@@ -468,10 +472,10 @@ export function App() {
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-[12px] font-medium text-ink-3">
-                    {host(store)} <span className="px-1 text-line-strong">/</span> Product page
+                    {host(store)} <span className="px-1 text-line-strong">/</span> {page === HOME ? "Home page" : "Product page"}
                   </p>
                   <h1 className="mt-0.5 flex min-w-0 items-center gap-2 text-xl font-semibold tracking-tight text-ink">
-                    <span className="truncate">{page || "…"}</span>
+                    <span className="truncate">{page ? pageName(page) : "…"}</span>
                     {pageInfo?.url && (
                       <a href={pageInfo.url} target="_blank" rel="noreferrer" className="shrink-0 text-ink-3 transition-colors hover:text-ink" title="Open the live page">
                         {Icon.external}
@@ -641,7 +645,10 @@ function PagesView({
                     className={`cursor-pointer transition-colors hover:bg-surface ${active ? "bg-accent/[0.05]" : ""}`}
                   >
                     <td className="max-w-[360px] px-4 py-2.5">
-                      <p className="truncate font-medium text-ink">{p.handle}</p>
+                      <p className="flex items-center gap-2 truncate font-medium text-ink">
+                        {pageName(p.handle)}
+                        {p.handle === HOME && <Badge tone="accent">Home</Badge>}
+                      </p>
                     </td>
                     {stores.length > 1 && <td className="whitespace-nowrap px-4 py-2.5 text-ink-2">{host(p.store)}</td>}
                     <td className="px-4 py-2.5">
@@ -729,7 +736,7 @@ function ActivityBar({
             }`}
           >
             {fresh && !active && <span className="size-1.5 rounded-full bg-good" aria-hidden />}
-            <span className="max-w-48 truncate">{a.handle}</span>
+            <span className="max-w-48 truncate">{pageName(a.handle)}</span>
             <span className="text-ink-3">
               · {DEVICE_LABEL[a.device]}
               {multiStore ? ` · ${a.store.replace(/^www\./, "")}` : ""} · {a.clicks} clicks · {ago(now - a.lastTs)}

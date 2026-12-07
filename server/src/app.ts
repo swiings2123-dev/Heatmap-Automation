@@ -7,12 +7,12 @@ import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeF
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { z } from "zod";
-import type { Device, HeatmapResponse, LayoutFile, PointSet } from "../../shared/types";
+import type { Device, HeatmapResponse, LayoutFile, PointSet, StatsResponse } from "../../shared/types";
 import { ROOT, type Config } from "./config";
 import { checkPageHtml } from "./check";
 import { demoImageSvg, demoPageHtml } from "./demo";
 import { importTarget } from "./lib/import";
-import { buildInsights } from "./lib/insights";
+import { buildInsights, HOME_HANDLE } from "./lib/insights";
 import { reportSheets } from "./lib/report";
 import { buildXlsx } from "./lib/xlsx";
 import { resolvePoints } from "./lib/resolve";
@@ -110,6 +110,20 @@ export async function buildApp({ cfg, storage, runner, logger }: AppDeps) {
       return reply.code(401).send({ error: "unauthorized" });
     }
   };
+  // Store-wide stats (every page) for the insights benchmark. Heavier than one page and the same for
+  // every page of a store, so cached for 5 minutes per store/device/source/range.
+  const storeStatsCache = new Map<string, { at: number; value: Promise<StatsResponse> }>();
+  const storeStatsCached = (f: EventFilter, opts: { atcLabels: string[]; tzOffset: number }): Promise<StatsResponse> => {
+    const key = [f.store, f.device, f.source ?? "", Math.floor(f.from / 300_000), Math.floor(f.to / 300_000), opts.tzOffset].join("|");
+    const hit = storeStatsCache.get(key);
+    if (hit && Date.now() - hit.at < 300_000) return hit.value;
+    const value = storage.queryStats({ ...f, handle: "" }, opts);
+    value.catch(() => storeStatsCache.delete(key));
+    storeStatsCache.set(key, { at: Date.now(), value });
+    if (storeStatsCache.size > 100) storeStatsCache.delete(storeStatsCache.keys().next().value!);
+    return value;
+  };
+
   const devOnly = async (_req: FastifyRequest, reply: FastifyReply) => {
     if (cfg.production) return reply.code(404).send({ error: "not found" });
   };
@@ -266,20 +280,24 @@ export async function buildApp({ cfg, storage, runner, logger }: AppDeps) {
       const parsed = filterSchema.safeParse(req.query);
       if (!parsed.success) return reply.code(400).send({ error: parsed.error.issues[0]?.message });
       const filter = toFilter(parsed.data);
-      const [stats, storeAtc, bySource, shot] = await Promise.all([
-        storage.queryStats(filter, { atcLabels: cfg.atcLabels, tzOffset: parsed.data.tz }),
+      const opts = { atcLabels: cfg.atcLabels, tzOffset: parsed.data.tz };
+      const [stats, storeAtc, bySource, shot, storeStats] = await Promise.all([
+        storage.queryStats(filter, opts),
         storage.storeAtc(filter.store, filter.device, filter.from, filter.to, cfg.atcLabels),
         storage.atcBySource(filter, cfg.atcLabels),
         storage.getActiveScreenshot(filter.store, filter.handle, filter.device),
+        storeStatsCached(filter, opts),
       ]);
       const layout = shot ? loadLayout(cfg, shot) : null;
       return buildInsights({
         stats,
+        storeStats,
         device: filter.device,
         atcLabels: cfg.atcLabels,
         storeAtc,
         bySource,
         layout: layout ? { pageHeight: layout.height, viewportH: layout.viewport.h, elements: layout.elements } : null,
+        pageType: filter.handle === HOME_HANDLE ? "home" : "product",
       });
     });
 

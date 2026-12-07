@@ -204,8 +204,10 @@ export class SqliteStorage implements Storage {
   // ---------------------------------------------------------------- aggregation
   private where(f: EventFilter, alias = "") {
     const p = alias ? `${alias}.` : "";
-    let sql = `${p}store = @store AND ${p}handle = @handle AND ${p}device = @device AND ${p}ts >= @from AND ${p}ts < @to`;
-    const params: Record<string, string | number> = { store: f.store, handle: f.handle, device: f.device, from: f.from, to: f.to };
+    // An empty handle means every page of the store (store-wide benchmarks).
+    let sql = `${p}store = @store AND ${f.handle ? `${p}handle = @handle AND ` : ""}${p}device = @device AND ${p}ts >= @from AND ${p}ts < @to`;
+    const params: Record<string, string | number> = { store: f.store, device: f.device, from: f.from, to: f.to };
+    if (f.handle) params.handle = f.handle;
     if (f.source) {
       sql += ` AND ${p}source = @source`;
       params.source = f.source;

@@ -59,9 +59,11 @@ const BOT_UA = /bot|crawl|spider|slurp|headless|lighthouse|pagespeed|pingdom|gtm
               : "";
     if (skip) return badge(skip, false);
 
+    // Product pages and the home page ("home"); other pages only with data-all-pages="true".
     const match = location.pathname.match(/\/products\/([^/?#]+)/);
-    if (!match && ds.allPages !== "true") return badge("OFF: not a product page", false);
-    const page = match ? decodeURIComponent(match[1]!).toLowerCase() : location.pathname.replace(/\/+$/, "") || "/";
+    const path = location.pathname.replace(/\/+$/, "");
+    if (!match && path && ds.allPages !== "true") return badge("OFF: page not tracked", false);
+    const page = match ? decodeURIComponent(match[1]!).toLowerCase() : path || "home";
 
     let endpoint = w.HEATMAP_ENDPOINT || ds.endpoint || "";
     if (!endpoint && script && script.src) endpoint = new URL(script.src).origin;

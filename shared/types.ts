@@ -121,6 +121,14 @@ export interface Insight {
   fix: string;
   /** element to highlight on the heatmap, when the pointer is about one element */
   selector?: string;
+  /**
+   * "page": this page is clearly different from the rest of the store (fix it here).
+   * "store": about the same on every page, usually the theme (fix it once for all pages).
+   * Absent when there is no store data to compare with.
+   */
+  scope?: "page" | "store";
+  /** how this page compares with the store, e.g. "2.3x the store average" */
+  vsStore?: string;
 }
 export interface InsightsResponse {
   insights: Insight[];
