@@ -57,7 +57,7 @@ npm run dev                         # builds tracker + dashboard, starts http://
 - **Fixed elements** (sticky add-to-cart bars, chat buttons) don't scroll with the page, so they're drawn in a floating layer that stays at the bottom/top of the dashboard's phone-sized viewport, like on a real phone, with a dashed outline. `position: sticky` elements are drawn where they sit in the page.
 - **Shopify theme ids are normalised.** Section ids like `Quantity-template--28679080870169__main` contain a number that changes when a theme is duplicated or published; selectors use `[id^="Quantity-template--"][id$="__main"]` instead, so clicks keep matching after theme changes.
 - **Screenshots are automatic.** The first time a page gets traffic on a device, the server screenshots it (once, deduplicated), and every `CAPTURE_INTERVAL_HOURS` it re-checks all pages. Turn off with `AUTO_CAPTURE=false`.
-- **Screenshots are versioned.** `capture:all` hashes page height + interactive elements' positions; a theme change creates a new version, old versions stay on disk.
+- **Screenshots are versioned.** `capture:all` hashes page height + interactive elements' positions; a theme change creates a new version. A changed hash only replaces a screenshot that is at least `SCREENSHOT_MIN_AGE_HOURS` old (Shopify pages shift slightly on every load), and only the newest `SCREENSHOT_KEEP_VERSIONS` per page × device are kept: the server deletes older ones at startup and after every re-check. `/api/health` reports free disk space (`disk.low` when under 10%).
 
 ## Testing on your real Shopify store (same computer)
 
@@ -132,6 +132,8 @@ Paste the same script tag in the other store's theme. Stores are told apart by h
 | `CAPTURE_DEVICES` | `mobile,desktop` | Tablet is added automatically when it has traffic |
 | `CAPTURE_INTERVAL_HOURS` | `6` | Periodic re-check (server auto-capture and `npm run watch`) |
 | `AUTO_CAPTURE` | `true` | Screenshot new pages/devices on first traffic + periodic re-check |
+| `SCREENSHOT_KEEP_VERSIONS` | `3` | Screenshot versions kept per page × device; older ones are deleted |
+| `SCREENSHOT_MIN_AGE_HOURS` | `24` | A re-check replaces a screenshot only if it is at least this old (manual captures ignore it) |
 
 Snippet options: `data-endpoint="https://…"` (or `window.HEATMAP_ENDPOINT`), `data-all-pages="true"` (also track non-product pages), `data-heatmap-label="…"` on elements for friendlier names, `window.HEATMAP_OPTOUT = true` to disable (e.g. until cookie consent).
 

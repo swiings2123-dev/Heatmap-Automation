@@ -158,7 +158,9 @@ export async function capturePage(browser: Browser, storage: Storage, cfg: Confi
 
     const active = await storage.getActiveScreenshot(job.store, job.handle, job.device);
     const now = Date.now();
-    if (active && active.layoutHash === hash && !job.force && existsSync(path.join(cfg.dataDir, active.path))) {
+    const activeOk = !!active && existsSync(path.join(cfg.dataDir, active.path));
+    const tooSoon = !!active && now - active.capturedAt < cfg.screenshotMinAgeHours * 3_600_000;
+    if (active && activeOk && !job.force && (active.layoutHash === hash || tooSoon)) {
       await storage.markScreenshotChecked(active.id, now);
       return { device: job.device, status: "unchanged", screenshot: { ...active, checkedAt: now } };
     }

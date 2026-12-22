@@ -126,6 +126,11 @@ export interface Storage {
   getActiveScreenshot(store: string, handle: string, device: Device): Promise<ScreenshotRow | null>;
   getScreenshot(id: number): Promise<ScreenshotRow | null>;
   markScreenshotChecked(id: number, at: number): Promise<void>;
+  /** Screenshot versions beyond the newest `keep` per page+device (never the active one). */
+  oldScreenshots(keep: number): Promise<ScreenshotRow[]>;
+  deleteScreenshots(ids: number[]): Promise<void>;
+  /** Every image + layout path (relative to dataDir) still referenced by a screenshot row. */
+  screenshotPaths(): Promise<string[]>;
 
   close(): Promise<void>;
 }

@@ -500,6 +500,30 @@ export class SqliteStorage implements Storage {
     this.db.prepare(`UPDATE screenshots SET checked_at = ? WHERE id = ?`).run(at, id);
   }
 
+  async oldScreenshots(keep: number): Promise<ScreenshotRow[]> {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM (
+           SELECT *, ROW_NUMBER() OVER (PARTITION BY store, handle, device ORDER BY version DESC) AS rn FROM screenshots
+         ) WHERE rn > ? ORDER BY id`,
+      )
+      .all(Math.max(1, keep)) as ScreenshotDbRow[];
+    return rows.map(toShot);
+  }
+
+  async deleteScreenshots(ids: number[]): Promise<void> {
+    if (!ids.length) return;
+    const del = this.db.prepare(`DELETE FROM screenshots WHERE id = ?`);
+    this.db.transaction(() => {
+      for (const id of ids) del.run(id);
+    })();
+  }
+
+  async screenshotPaths(): Promise<string[]> {
+    const rows = this.db.prepare(`SELECT path, layout_path FROM screenshots`).all() as { path: string; layout_path: string }[];
+    return rows.flatMap((r) => [r.path, r.layout_path]);
+  }
+
   async close(): Promise<void> {
     this.db.close();
   }

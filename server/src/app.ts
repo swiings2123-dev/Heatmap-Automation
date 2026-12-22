@@ -20,6 +20,7 @@ import { seedPage } from "./lib/seed";
 import { parseBatch } from "./lib/validate";
 import type { ClickKind, EventFilter, ScreenshotRow, Storage } from "./storage/types";
 import { PROFILES } from "./worker/capture";
+import { diskUsage } from "./worker/prune";
 import type { CaptureRunner } from "./worker/runner";
 
 export interface AppDeps {
@@ -129,7 +130,20 @@ export async function buildApp({ cfg, storage, runner, logger }: AppDeps) {
   };
 
   // ------------------------------------------------------------------ public
-  app.get("/api/health", async () => ({ ok: true, time: Date.now(), mode: cfg.production ? "production" : "development" }));
+  app.get("/api/health", async () => {
+    // Always 200 (it's the platform health check); diskLow flags a filling data disk before writes start failing.
+    const disk = diskUsage(cfg.dataDir);
+    return {
+      ok: true,
+      time: Date.now(),
+      mode: cfg.production ? "production" : "development",
+      disk: disk && {
+        freeMB: Math.round(disk.freeBytes / 1048576),
+        totalMB: Math.round(disk.totalBytes / 1048576),
+        low: disk.freeBytes < Math.max(200 * 1048576, disk.totalBytes * 0.1),
+      },
+    };
+  });
 
   app.get("/api/config", async () => ({
     publicUrl: cfg.publicUrl,

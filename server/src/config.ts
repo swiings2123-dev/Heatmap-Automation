@@ -29,6 +29,11 @@ export interface Config {
   hideSelectors: string[];
   captureDevices: Device[];
   captureIntervalHours: number;
+  /** Screenshot versions kept per page+device; older ones are deleted (only the newest is used). */
+  screenshotKeepVersions: number;
+  /** A re-check whose layout hash changed replaces the active screenshot only if it is at least this old
+   *  (Shopify pages shift a little on every load; a manual capture ignores this). */
+  screenshotMinAgeHours: number;
   /** Screenshot a page/device automatically the first time it gets traffic, and re-check all pages periodically. */
   autoCapture: boolean;
   demo: boolean;
@@ -53,6 +58,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       ["mobile", "tablet", "desktop"].includes(d),
     ),
     captureIntervalHours: Number(env.CAPTURE_INTERVAL_HOURS || 6),
+    screenshotKeepVersions: Math.max(1, Number(env.SCREENSHOT_KEEP_VERSIONS || 3)),
+    screenshotMinAgeHours: Math.max(0, Number(env.SCREENSHOT_MIN_AGE_HOURS ?? 24)),
     autoCapture: env.AUTO_CAPTURE !== "false",
     demo: !production || env.DEMO === "1",
   };
