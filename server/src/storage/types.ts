@@ -129,6 +129,8 @@ export interface Storage {
   /** Screenshot versions beyond the newest `keep` per page+device (never the active one). */
   oldScreenshots(keep: number): Promise<ScreenshotRow[]>;
   deleteScreenshots(ids: number[]): Promise<void>;
+  /** Removes every row of a store (events, sessions, screenshots, pages); returns rows deleted per table. */
+  deleteStore(store: string): Promise<Record<string, number>>;
   /** Every image + layout path (relative to dataDir) still referenced by a screenshot row. */
   screenshotPaths(): Promise<string[]>;
 

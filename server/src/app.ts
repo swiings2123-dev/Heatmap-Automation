@@ -20,7 +20,7 @@ import { seedPage } from "./lib/seed";
 import { parseBatch } from "./lib/validate";
 import type { ClickKind, EventFilter, ScreenshotRow, Storage } from "./storage/types";
 import { PROFILES } from "./worker/capture";
-import { diskUsage } from "./worker/prune";
+import { diskUsage, pruneScreenshots } from "./worker/prune";
 import type { CaptureRunner } from "./worker/runner";
 
 export interface AppDeps {
@@ -204,6 +204,18 @@ export async function buildApp({ cfg, storage, runner, logger }: AppDeps) {
     api.addHook("preHandler", requireAuth);
 
     api.get("/api/stores", async () => storage.listStores());
+
+    // Removes all data of one store (e.g. test traffic). ?confirm=<store> must repeat the name.
+    api.delete("/api/stores/:store", async (req, reply) => {
+      const store = (req.params as { store: string }).store.toLowerCase();
+      if ((req.query as { confirm?: string } | undefined)?.confirm?.toLowerCase() !== store) {
+        return reply.code(400).send({ error: "add ?confirm=<store name> to delete a store" });
+      }
+      if (!(await storage.listStores()).includes(store)) return reply.code(404).send({ error: "unknown store" });
+      const deleted = await storage.deleteStore(store);
+      const pruned = await pruneScreenshots(storage, cfg.dataDir, cfg.screenshotKeepVersions); // its screenshot files
+      return { store, deleted, filesRemoved: pruned.files };
+    });
 
     // Where clicks are landing right now (any store/page/device), so a live viewer can jump there.
     api.get("/api/activity", async (_req, reply) => {

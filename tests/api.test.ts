@@ -87,4 +87,17 @@ describe("API", () => {
     const stats = (await app.inject("/api/stats?store=localhost&page=demo-product&device=mobile")).json();
     expect(stats.sessions).toBeGreaterThan(10);
   });
+
+  it("deletes one store's data only with a matching confirm", async () => {
+    const { app } = await make();
+    const send = (store: string) =>
+      app.inject({ method: "POST", url: "/api/collect", headers: { "content-type": "text/plain" }, payload: JSON.stringify(batch([click()], { store, url: `https://${store}/products/tee` })) });
+    await send("junk.test");
+    await send("shop.test");
+    expect((await app.inject({ method: "DELETE", url: "/api/stores/junk.test" })).statusCode).toBe(400);
+    expect((await app.inject({ method: "DELETE", url: "/api/stores/nope.test?confirm=nope.test" })).statusCode).toBe(404);
+    const del = await app.inject({ method: "DELETE", url: "/api/stores/junk.test?confirm=junk.test" });
+    expect(del.json()).toMatchObject({ store: "junk.test", deleted: { events: 1, sessions: 1, pages: 1 } });
+    expect((await app.inject("/api/stores")).json()).toEqual(["shop.test"]);
+  });
 });

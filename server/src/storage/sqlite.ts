@@ -519,6 +519,16 @@ export class SqliteStorage implements Storage {
     })();
   }
 
+  async deleteStore(store: string): Promise<Record<string, number>> {
+    return this.db.transaction(() => {
+      const out: Record<string, number> = {};
+      for (const t of ["events", "sessions", "screenshots", "pages"]) {
+        out[t] = this.db.prepare(`DELETE FROM ${t} WHERE store = ?`).run(store).changes;
+      }
+      return out;
+    })();
+  }
+
   async screenshotPaths(): Promise<string[]> {
     const rows = this.db.prepare(`SELECT path, layout_path FROM screenshots`).all() as { path: string; layout_path: string }[];
     return rows.flatMap((r) => [r.path, r.layout_path]);
